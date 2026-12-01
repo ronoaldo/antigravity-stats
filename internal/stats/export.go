@@ -133,62 +133,65 @@ var htmlExportTmpl = template.Must(template.New("report").Funcs(template.FuncMap
 <title>Relatório Antigravity Stats</title>
 <style>
 :root {
-  --bg: #0f1419;
-  --surface: #171e26;
-  --border: #283340;
-  --text: #e6edf3;
-  --muted: #8b9bb0;
-  --accent: #38bdf8;
+  --bg: #ffffff;
+  --surface: #f8fafc;
+  --border: #e2e8f0;
+  --text: #0f172a;
+  --muted: #475569;
+  --accent: #00677f;
 }
 * { box-sizing: border-box; }
 body {
-  margin: 0;
-  padding: 24px;
+  margin: 0 auto;
+  max-width: 1200px;
+  padding: 28px 24px;
   font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
   background: var(--bg);
   color: var(--text);
   line-height: 1.5;
 }
-header { margin-bottom: 20px; }
-h1 { margin: 0 0 4px; font-size: 1.5rem; }
-.meta { color: var(--muted); font-size: 0.9rem; }
+header {
+  margin-bottom: 20px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+h1 { margin: 0 0 4px; font-size: 1.45rem; }
+.meta { color: var(--muted); font-size: 0.85rem; }
 .kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 12px;
   margin-bottom: 24px;
 }
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 14px;
+  border-radius: 8px;
+  padding: 12px 14px;
 }
-.card-label { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
-.card-value { font-size: 1.35rem; font-weight: 700; margin-top: 6px; color: var(--accent); }
-.card-sub { color: var(--muted); font-size: 0.82rem; margin-top: 4px; }
+.card-label { color: var(--muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; }
+.card-value { font-size: 1.3rem; font-weight: 700; margin-top: 4px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.card-sub { color: var(--muted); font-size: 0.8rem; margin-top: 4px; }
 table {
   width: 100%;
   border-collapse: collapse;
-  background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  overflow: hidden;
-  font-size: 0.86rem;
+  font-size: 0.84rem;
 }
 th, td {
-  padding: 9px 10px;
+  padding: 8px 10px;
   border-bottom: 1px solid var(--border);
   text-align: left;
   vertical-align: top;
 }
-th { background: #1d2630; color: var(--muted); font-weight: 600; }
-.num { text-align: right; font-variant-numeric: tabular-nums; }
+th { background: var(--surface); color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.03em; }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .badge {
   display: inline-block;
   padding: 2px 7px;
-  border-radius: 999px;
-  font-size: 0.75rem;
+  border-radius: 4px;
+  font-size: 0.74rem;
+  background: var(--surface);
   border: 1px solid var(--border);
 }
 </style>
@@ -221,12 +224,12 @@ th { background: #1d2630; color: var(--muted); font-weight: 600; }
     <div class="card-sub">Total: {{fmtInt64 .Summary.TotalTokens}} ({{fmtUSD .Summary.TotalCostUSD}} · {{.Summary.SessionsWithTokens}} sessões)</div>
   </article>
   <article class="card">
-    <div class="card-label">Wall Time Ativo (Média)</div>
+    <div class="card-label">Tempo Ativo (Média)</div>
     <div class="card-value">{{fmtDur .Summary.AvgActiveWallSeconds}}</div>
     <div class="card-sub">Total: {{fmtDur .Summary.TotalActiveWallSeconds}}</div>
   </article>
   <article class="card">
-    <div class="card-label">Wall Time Total (Média)</div>
+    <div class="card-label">Tempo Total (Média)</div>
     <div class="card-value">{{fmtDur .Summary.AvgTotalWallSeconds}}</div>
     <div class="card-sub">Total: {{fmtDur .Summary.TotalWallSeconds}}</div>
   </article>
@@ -244,8 +247,8 @@ th { background: #1d2630; color: var(--muted); font-weight: 600; }
       <th class="num">Tools</th>
       <th class="num">Tokens</th>
       <th class="num">Custo (USD)</th>
-      <th class="num">Wall Ativo</th>
-      <th class="num">Wall Total</th>
+      <th class="num">Tempo Ativo</th>
+      <th class="num">Tempo Total</th>
     </tr>
   </thead>
   <tbody>

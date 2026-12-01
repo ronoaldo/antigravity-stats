@@ -128,11 +128,12 @@ type GroupMetrics struct {
 	AvgModelTurns        float64 `json:"avg_model_turns"`
 	AvgToolCalls         float64 `json:"avg_tool_calls"`
 	AvgTokens            float64 `json:"avg_tokens"`
-	TotalTokens          int64   `json:"total_tokens"`
-	TotalCostUSD         float64 `json:"total_cost_usd"`
-	AvgCostUSD           float64 `json:"avg_cost_usd"`
-	AvgActiveWallSeconds float64 `json:"avg_active_wall_seconds"`
-	AvgTotalWallSeconds  float64 `json:"avg_total_wall_seconds"`
+	TotalTokens            int64   `json:"total_tokens"`
+	TotalCostUSD           float64 `json:"total_cost_usd"`
+	AvgCostUSD             float64 `json:"avg_cost_usd"`
+	TotalActiveWallSeconds float64 `json:"total_active_wall_seconds"`
+	AvgActiveWallSeconds   float64 `json:"avg_active_wall_seconds"`
+	AvgTotalWallSeconds    float64 `json:"avg_total_wall_seconds"`
 }
 
 // ToolCount pairs a tool name with its invocation count.

@@ -1,101 +1,158 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Antigravity Stats Dashboard</title>
+  <title>Antigravity Stats · ronoaldo.com</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect x='2' y='2' width='32' height='32' rx='9' fill='%2300677f'/%3E%3Cpath d='M11 23V16M18 23V11M25 23V14' stroke='%23ffffff' stroke-width='2.6' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='25' cy='10.5' r='2.1' fill='%23ffffff'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-  <div class="container">
-    <header class="topbar">
-      <div>
-        <h1>Antigravity Stats</h1>
-        <p id="coverage-line" class="subtitle">Carregando sessões locais...</p>
+  <div class="cloud-backdrop" aria-hidden="true">
+    <div class="cloud-blob cloud-blob-primary"></div>
+    <div class="cloud-blob cloud-blob-secondary"></div>
+  </div>
+
+  <header class="navbar">
+    <div class="navbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 36 36" class="brand-svg">
+            <rect x="2" y="2" width="32" height="32" rx="9" class="brand-bg"></rect>
+            <path d="M11 23V16M18 23V11M25 23V14" class="brand-bars" stroke-width="2.6" stroke-linecap="round"></path>
+            <circle cx="25" cy="10.5" r="2.1" class="brand-dot"></circle>
+          </svg>
+        </span>
+        <div class="brand-copy">
+          <div class="brand-title-row">
+            <span class="brand-name">Antigravity Stats</span>
+            <span class="cloud-indicator">
+              <span class="pulse-dot" aria-hidden="true"></span>
+              <span data-i18n="live_badge">Telemetria local</span>
+            </span>
+          </div>
+          <span class="brand-sub" data-i18n="brand_sub">ronoaldo.com · Observabilidade de Sessões &amp; Custos</span>
+        </div>
       </div>
-      <div class="actions">
-        <button id="btn-refresh" type="button" class="btn btn-secondary">Atualizar dados</button>
+
+      <nav class="nav-links" aria-label="Navegação">
+        <a href="#overview" class="nav-link" data-i18n="nav_overview">Visão Geral</a>
+        <a href="#analytics" class="nav-link" data-i18n="nav_analytics">Métricas</a>
+        <a href="#sessions" class="nav-link" data-i18n="nav_sessions">Sessões</a>
+      </nav>
+
+      <div class="nav-actions">
+        <div class="segmented" role="group" aria-label="Idioma" id="lang-switcher">
+          <button type="button" class="seg-btn active" data-lang="pt-BR" title="Português (Brasil)">PT</button>
+          <button type="button" class="seg-btn" data-lang="en" title="English">EN</button>
+        </div>
+
+        <div class="segmented" role="group" aria-label="Tema" id="theme-switcher">
+          <button type="button" class="seg-btn active" data-theme-val="light" data-i18n-title="theme_light_title" title="Clean &amp; Comfy (Claro)">
+            <span class="seg-icon" aria-hidden="true">☀</span>
+            <span class="seg-label" data-i18n="theme_light">Comfy</span>
+          </button>
+          <button type="button" class="seg-btn" data-theme-val="dark" data-i18n-title="theme_dark_title" title="Cyber Cloud (Escuro)">
+            <span class="seg-icon" aria-hidden="true">☾</span>
+            <span class="seg-label" data-i18n="theme_dark">Cyber</span>
+          </button>
+        </div>
+
+        <button id="btn-refresh" type="button" class="btn btn-secondary" data-i18n="btn_refresh">Atualizar dados</button>
         <div class="export-group">
           <a id="export-csv" class="btn btn-primary" href="/api/export?format=csv">CSV</a>
           <a id="export-json" class="btn btn-primary" href="/api/export?format=json">JSON</a>
           <a id="export-html" class="btn btn-primary" href="/api/export?format=html">HTML</a>
         </div>
       </div>
-    </header>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="overview" class="hero-strip">
+      <div class="hero-copy">
+        <span class="eyebrow" data-i18n="hero_eyebrow">Antigravity &amp; Antigravity CLI</span>
+        <h1 data-i18n="hero_title">Observabilidade de Sessões</h1>
+        <p id="coverage-line" class="subtitle" data-i18n="loading_sessions">Carregando sessões locais...</p>
+      </div>
+    </section>
 
     <section id="warnings-banner" class="banner hidden" role="status"></section>
 
-    <section class="filters card">
+    <section class="filters surface-panel" aria-label="Filtros">
       <div class="filter-grid">
         <label class="field">
-          <span>Origem</span>
+          <span data-i18n="filter_origin">Origem</span>
           <select id="filter-app">
-            <option value="all">Todas</option>
+            <option value="all" data-i18n="opt_all_f">Todas</option>
           </select>
         </label>
 
         <label class="field">
-          <span>Modelo</span>
+          <span data-i18n="filter_model">Modelo</span>
           <select id="filter-model">
-            <option value="all">Todos</option>
+            <option value="all" data-i18n="opt_all_m">Todos</option>
           </select>
         </label>
 
         <label class="field">
-          <span>Subagentes</span>
+          <span data-i18n="filter_subagents">Subagentes</span>
           <select id="filter-subagent">
-            <option value="all">Todos (principais + subagentes)</option>
-            <option value="exclude">Ocultar subagentes</option>
-            <option value="only">Somente subagentes</option>
+            <option value="all" data-i18n="opt_sub_all">Todos (principais + subagentes)</option>
+            <option value="exclude" data-i18n="opt_sub_exclude">Ocultar subagentes</option>
+            <option value="only" data-i18n="opt_sub_only">Somente subagentes</option>
           </select>
         </label>
 
         <label class="field">
-          <span>Telemetria / Dados</span>
+          <span data-i18n="filter_telemetry">Telemetria / Dados</span>
           <select id="filter-telemetry">
-            <option value="tokens" selected>Somente telemetria completa (tokens)</option>
-            <option value="partial">Incluir dados parciais (sem tokens)</option>
-            <option value="all">Incluir tudo (inclui vazias)</option>
+            <option value="tokens" selected data-i18n="opt_tel_tokens">Somente telemetria completa (tokens)</option>
+            <option value="partial" data-i18n="opt_tel_partial">Incluir dados parciais (sem tokens)</option>
+            <option value="all" data-i18n="opt_tel_all">Incluir tudo (inclui vazias)</option>
           </select>
         </label>
 
         <label class="field">
-          <span>De</span>
+          <span data-i18n="filter_from">De</span>
           <input id="filter-from" type="date">
         </label>
 
         <label class="field">
-          <span>Até</span>
+          <span data-i18n="filter_to">Até</span>
           <input id="filter-to" type="date">
         </label>
 
         <label class="field field-search">
-          <span>Buscar</span>
-          <input id="filter-search" type="search" placeholder="Título, ID ou workspace...">
+          <span data-i18n="filter_search">Buscar</span>
+          <input id="filter-search" type="search" data-i18n-placeholder="search_placeholder" placeholder="Título, ID ou workspace...">
         </label>
       </div>
 
       <div class="filter-footer">
         <div class="presets">
-          <button type="button" class="btn-chip" data-days="7">7 dias</button>
-          <button type="button" class="btn-chip" data-days="30">30 dias</button>
-          <button type="button" class="btn-chip" data-days="90">90 dias</button>
-          <button type="button" class="btn-chip" data-days="all">Tudo</button>
+          <button type="button" class="btn-chip" data-days="7" data-i18n="preset_7d">7 dias</button>
+          <button type="button" class="btn-chip" data-days="30" data-i18n="preset_30d">30 dias</button>
+          <button type="button" class="btn-chip" data-days="90" data-i18n="preset_90d">90 dias</button>
+          <button type="button" class="btn-chip active" data-days="all" data-i18n="preset_all">Tudo</button>
         </div>
-        <span class="subtitle">Sessões vazias (0 steps e sem log) ficam ocultas por padrão</span>
+        <span class="subtitle" data-i18n="empty_sessions_hint">Sessões vazias (0 steps e sem log) ficam ocultas por padrão</span>
       </div>
     </section>
 
     <section id="kpi-grid" class="kpi-grid"></section>
 
-    <section class="panels-grid">
+    <section id="analytics" class="panels-grid">
       <article class="card panel">
         <div class="panel-header">
-          <h2>Evolução diária</h2>
+          <h2 data-i18n="panel_timeline">Evolução diária</h2>
           <div class="metric-tabs" id="timeline-metric-tabs">
-            <button type="button" class="tab active" data-metric="total_tokens">Tokens</button>
-            <button type="button" class="tab" data-metric="sessions">Sessões</button>
-            <button type="button" class="tab" data-metric="active_wall_seconds">Wall Ativo</button>
+            <button type="button" class="tab active" data-metric="total_tokens" data-i18n="tab_tokens">Tokens</button>
+            <button type="button" class="tab" data-metric="sessions" data-i18n="tab_sessions">Sessões</button>
+            <button type="button" class="tab" data-metric="active_wall_seconds" data-i18n="tab_wall">Tempo Ativo</button>
           </div>
         </div>
         <div id="timeline-chart" class="chart-box"></div>
@@ -103,7 +160,7 @@
 
       <article class="card panel">
         <div class="panel-header">
-          <h2>Top Tool Calls</h2>
+          <h2 data-i18n="panel_tools">Top Tool Calls</h2>
         </div>
         <div id="tools-chart" class="chart-box"></div>
       </article>
@@ -112,72 +169,93 @@
     <section class="panels-grid">
       <article class="card panel">
         <div class="panel-header">
-          <h2>Médias por Origem</h2>
+          <h2 data-i18n="panel_models_ranking">Ranking de Modelos</h2>
+          <div class="metric-tabs" id="models-metric-tabs">
+            <button type="button" class="tab active" data-metric="total_tokens" data-i18n="tab_tokens">Tokens</button>
+            <button type="button" class="tab" data-metric="sessions" data-i18n="tab_sessions">Sessões</button>
+            <button type="button" class="tab" data-metric="total_active_wall_seconds" data-i18n="tab_wall">Tempo Ativo</button>
+          </div>
         </div>
-        <div id="by-app-table" class="table-wrap"></div>
+        <div id="models-chart" class="chart-box"></div>
       </article>
 
       <article class="card panel">
         <div class="panel-header">
-          <h2>Médias por Modelo</h2>
+          <h2 data-i18n="panel_by_model">Médias por Modelo</h2>
         </div>
         <div id="by-model-table" class="table-wrap"></div>
       </article>
     </section>
 
-    <section class="card panel">
+    <section id="sessions" class="card panel">
       <div class="panel-header">
         <div>
-          <h2>Sessões (<span id="session-count">0</span>)</h2>
-          <span class="subtitle">Clique em uma sessão para abrir detalhes refinados · cabeçalhos numéricos ordenam</span>
+          <h2><span data-i18n="panel_sessions">Sessões</span> (<span id="session-count">0</span>)</h2>
+          <span class="subtitle" data-i18n="sessions_hint">Clique em uma sessão para abrir detalhes refinados · cabeçalhos numéricos ordenam</span>
         </div>
         <div class="session-controls">
           <div class="metric-tabs" id="view-mode-tabs">
-            <button type="button" class="tab active" data-view="tree">Hierárquica</button>
-            <button type="button" class="tab" data-view="flat">Lista plana</button>
+            <button type="button" class="tab active" data-view="tree" data-i18n="view_tree">Hierárquica</button>
+            <button type="button" class="tab" data-view="flat" data-i18n="view_flat">Lista plana</button>
           </div>
-          <button id="btn-expand-all" type="button" class="btn-chip">Expandir filhas</button>
-          <button id="btn-collapse-all" type="button" class="btn-chip">Recolher filhas</button>
+          <button id="btn-expand-all" type="button" class="btn-chip" data-i18n="btn_expand_all">Expandir filhas</button>
+          <button id="btn-collapse-all" type="button" class="btn-chip" data-i18n="btn_collapse_all">Recolher filhas</button>
         </div>
       </div>
       <div class="table-wrap">
         <table id="sessions-table">
           <thead>
             <tr>
-              <th>Sessão</th>
-              <th>Origem</th>
-              <th>Tipo / Filhas</th>
-              <th>Modelo</th>
-              <th class="sortable num" data-sort="started_at">Início</th>
-              <th class="sortable num" data-sort="user_turns">Turnos (U / M)</th>
-              <th class="sortable num" data-sort="tool_calls">Tool Calls</th>
-              <th class="sortable num" data-sort="total_tokens">Tokens (In / Cache / Out)</th>
-              <th class="sortable num" data-sort="estimated_cost_usd">Valor (USD)</th>
-              <th class="sortable num" data-sort="active_wall_seconds">Wall Ativo</th>
-              <th class="sortable num" data-sort="total_wall_seconds">Wall Total</th>
-              <th>Workspace</th>
+              <th data-i18n="col_session">Sessão</th>
+              <th data-i18n="col_origin">Origem</th>
+              <th data-i18n="col_type">Tipo / Filhas</th>
+              <th data-i18n="col_model">Modelo</th>
+              <th class="sortable num" data-sort="started_at" data-i18n="col_started">Início</th>
+              <th class="sortable num" data-sort="user_turns" data-i18n="col_turns">Turnos (U / M)</th>
+              <th class="sortable num" data-sort="tool_calls" data-i18n="col_tools">Tool Calls</th>
+              <th class="sortable num" data-sort="total_tokens" data-i18n="col_tokens">Tokens (In / Cache / Out)</th>
+              <th class="sortable num" data-sort="estimated_cost_usd" data-i18n="col_cost">Valor (USD)</th>
+              <th class="sortable num" data-sort="active_wall_seconds" data-i18n="col_active_wall">Tempo Ativo</th>
+              <th class="sortable num" data-sort="total_wall_seconds" data-i18n="col_total_wall">Tempo Total</th>
+              <th data-i18n="col_workspace">Workspace</th>
             </tr>
           </thead>
           <tbody id="sessions-tbody"></tbody>
         </table>
       </div>
     </section>
-  </div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <strong>Antigravity Stats</strong>
+        <span class="footer-sep">·</span>
+        <span data-i18n="footer_desc">Telemetria local para Antigravity &amp; Antigravity CLI</span>
+      </div>
+      <div class="footer-meta">
+        <span>ronoaldo.com</span>
+        <span class="footer-sep">·</span>
+        <span data-i18n="footer_theme">Design System: Clean &amp; Comfy / Cyber Cloud</span>
+      </div>
+    </div>
+  </footer>
 
   <dialog id="session-modal" class="modal">
     <div class="modal-shell">
       <header class="modal-header">
         <div>
           <div id="modal-badges" class="modal-badges"></div>
-          <h2 id="modal-title" class="modal-title">Detalhes da sessão</h2>
+          <h2 id="modal-title" class="modal-title" data-i18n="modal_default_title">Detalhes da sessão</h2>
           <div id="modal-meta" class="subtitle"></div>
         </div>
-        <button id="modal-close" type="button" class="btn btn-secondary">Fechar</button>
+        <button id="modal-close" type="button" class="btn btn-secondary" data-i18n="btn_close">Fechar</button>
       </header>
       <div id="modal-body" class="modal-body"></div>
     </div>
   </dialog>
 
+  <script src="/i18n.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

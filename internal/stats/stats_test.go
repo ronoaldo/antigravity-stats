@@ -139,6 +139,9 @@ INSERT INTO conversation_summaries VALUES ('main-1', 'Conversa Principal', 10, '
 	if math.Abs(onlySub.Summary.AvgActiveWallSeconds-12) > 0.001 {
 		t.Errorf("expected 12s active wall for subagent without USER_INPUT, got %v", onlySub.Summary.AvgActiveWallSeconds)
 	}
+	if len(onlySub.Summary.ByModel) != 1 || math.Abs(onlySub.Summary.ByModel[0].TotalActiveWallSeconds-12) > 0.001 {
+		t.Errorf("expected ByModel[0].TotalActiveWallSeconds=12, got %+v", onlySub.Summary.ByModel)
+	}
 
 	noSub := stats.BuildResponse(ds, stats.Filter{SubagentMode: stats.SubagentExclude})
 	if len(noSub.Sessions) != 1 || noSub.Sessions[0].ID != "main-1" {

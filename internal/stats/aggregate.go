@@ -285,11 +285,12 @@ func Summarize(sessions []Session) Summary {
 		out := make([]GroupMetrics, 0, len(m))
 		for k, g := range m {
 			gm := GroupMetrics{
-				Key:                k,
-				Sessions:           g.sessions,
-				SessionsWithTokens: g.withTokens,
-				TotalTokens:        g.totalTokens,
-				TotalCostUSD:       g.totalCostUSD,
+				Key:                    k,
+				Sessions:               g.sessions,
+				SessionsWithTokens:     g.withTokens,
+				TotalTokens:            g.totalTokens,
+				TotalCostUSD:           g.totalCostUSD,
+				TotalActiveWallSeconds: g.activeWall,
 			}
 			if g.withTranscript > 0 {
 				n := float64(g.withTranscript)
