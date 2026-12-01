@@ -1,0 +1,7 @@
+{"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-11-10T10:00:10Z","model":"gemini-4-hydrogen-high","input_tokens":1000,"cache_read_tokens":500,"output_tokens":100,"tool_calls":[{"name":"run_command"}]}
+malformed line without json
+{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-11-10T10:00:00Z","content":"oi"}
+{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-11-10T10:00:04Z","model":"gemini-4-hydrogen-high","input_tokens":800,"cache_read_tokens":0,"output_tokens":50,"tool_calls":[{"name":"read_file"},{"name":"grep_search"}]}
+{"step_index":3,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-11-10T10:10:00Z","content":"continua"}
+{"step_index":4,"source":"SYSTEM","type":"CHECKPOINT","status":"DONE","created_at":"2026-11-10T10:10:15Z","input_tokens":200,"cache_read_tokens":1000,"output_tokens":50}
+{"step_index":5,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-11-10T10:10:20Z","model":"gemini-4-hydrogen-high","input_tokens":300,"cache_read_tokens":1500,"output_tokens":80,"tool_calls":[]}
