@@ -197,8 +197,11 @@ func Summarize(sessions []Session) Summary {
 		withTokens     int
 		userTurns      int
 		modelTurns     int
-		toolCalls      int
-		totalTokens    int64
+		toolCalls       int
+		inputTokens     int64
+		cacheReadTokens int64
+		outputTokens    int64
+		totalTokens     int64
 		totalCostUSD   float64
 		activeWall     float64
 		totalWall      float64
@@ -226,6 +229,9 @@ func Summarize(sessions []Session) Summary {
 		}
 		if s.HasTokenTelemetry {
 			g.withTokens++
+			g.inputTokens += s.InputTokens
+			g.cacheReadTokens += s.CacheReadTokens
+			g.outputTokens += s.OutputTokens
 			g.totalTokens += s.TotalTokens
 			g.totalCostUSD += s.EstimatedCostUSD
 		}
@@ -281,6 +287,7 @@ func Summarize(sessions []Session) Summary {
 			b.ToolCalls += s.ToolCalls
 			if len(s.Usage) == 0 {
 				b.TotalTokens += s.TotalTokens
+				b.EstimatedCostUSD += s.EstimatedCostUSD
 			}
 			b.ActiveWallSeconds += s.ActiveWallSeconds
 		}
@@ -293,6 +300,7 @@ func Summarize(sessions []Session) Summary {
 				dayAcc[day] = b
 			}
 			b.TotalTokens += u.InputTokens + u.CacheReadTokens + u.OutputTokens
+			b.EstimatedCostUSD += u.InputCostUSD + u.CacheReadCostUSD + u.OutputCostUSD
 		}
 	}
 
@@ -322,6 +330,9 @@ func Summarize(sessions []Session) Summary {
 				Key:                    k,
 				Sessions:               g.sessions,
 				SessionsWithTokens:     g.withTokens,
+				InputTokens:            g.inputTokens,
+				CacheReadTokens:        g.cacheReadTokens,
+				OutputTokens:           g.outputTokens,
 				TotalTokens:            g.totalTokens,
 				TotalCostUSD:           g.totalCostUSD,
 				TotalActiveWallSeconds: g.activeWall,

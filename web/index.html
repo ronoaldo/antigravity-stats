@@ -133,22 +133,36 @@
       </div>
 
       <div class="filter-footer">
-        <div class="presets">
-          <button type="button" class="btn-chip" data-days="7" data-i18n="preset_7d">7 dias</button>
-          <button type="button" class="btn-chip" data-days="30" data-i18n="preset_30d">30 dias</button>
-          <button type="button" class="btn-chip" data-days="90" data-i18n="preset_90d">90 dias</button>
-          <button type="button" class="btn-chip active" data-days="all" data-i18n="preset_all">Tudo</button>
+        <div class="filter-footer-left">
+          <div class="presets">
+            <button type="button" class="btn-chip" data-days="7" data-i18n="preset_7d">7 dias</button>
+            <button type="button" class="btn-chip" data-days="30" data-i18n="preset_30d">30 dias</button>
+            <button type="button" class="btn-chip" data-days="90" data-i18n="preset_90d">90 dias</button>
+            <button type="button" class="btn-chip active" data-days="all" data-i18n="preset_all">Tudo</button>
+          </div>
+          <button id="btn-reset-filters" type="button" class="btn-chip btn-reset-filters hidden" data-i18n="btn_reset_filters">Limpar filtros</button>
         </div>
         <span class="subtitle" data-i18n="empty_sessions_hint">Sessões vazias (0 steps e sem log) ficam ocultas por padrão</span>
       </div>
     </section>
 
-    <section id="projects-panel" class="card projects-panel">
-      <div class="panel-header">
-        <div class="projects-title">
-          <h2 data-i18n="panel_projects">Projetos</h2>
-          <p id="projects-summary" class="projects-summary"></p>
+    <section id="projects-panel" class="card projects-panel collapsed">
+      <div class="projects-head-bar">
+        <div class="projects-head-left">
+          <button id="projects-toggle" type="button" class="projects-toggle-btn" aria-expanded="false" aria-controls="projects-body">
+            <span class="projects-chevron" aria-hidden="true">▸</span>
+            <h2 data-i18n="panel_projects">Projetos</h2>
+          </button>
+          <div id="projects-badges" class="projects-badges" aria-live="polite"></div>
         </div>
+        <div class="projects-head-right">
+          <span id="projects-summary" class="projects-summary"></span>
+          <button id="projects-clear-inline" type="button" class="btn-chip hidden" data-i18n="projects_clear">Limpar</button>
+          <button id="projects-expand-btn" type="button" class="btn-chip" data-i18n="projects_expand">Filtrar projetos</button>
+        </div>
+      </div>
+
+      <div id="projects-body" class="projects-body">
         <div class="projects-toolbar">
           <input id="projects-search" type="search" class="projects-search" data-i18n-placeholder="projects_search" placeholder="Buscar projeto..." />
           <div class="metric-tabs" id="projects-sort-tabs">
@@ -160,9 +174,9 @@
           <button id="projects-select-visible" type="button" class="btn-chip" data-i18n="projects_select_visible">Selecionar visíveis</button>
           <button id="projects-clear" type="button" class="btn-chip" data-i18n="projects_clear" disabled>Limpar</button>
         </div>
+        <div id="projects-list" class="project-grid"></div>
+        <button id="projects-more" type="button" class="btn-chip projects-more hidden"></button>
       </div>
-      <div id="projects-list" class="project-grid"></div>
-      <button id="projects-more" type="button" class="btn-chip projects-more hidden"></button>
     </section>
 
     <section id="kpi-grid" class="kpi-grid"></section>
@@ -173,10 +187,12 @@
           <h2 data-i18n="panel_timeline">Evolução diária</h2>
           <div class="metric-tabs" id="timeline-metric-tabs">
             <button type="button" class="tab active" data-metric="total_tokens" data-i18n="tab_tokens">Tokens</button>
+            <button type="button" class="tab" data-metric="estimated_cost_usd" data-i18n="tab_cost">Custo</button>
             <button type="button" class="tab" data-metric="sessions" data-i18n="tab_sessions">Sessões</button>
             <button type="button" class="tab" data-metric="active_wall_seconds" data-i18n="tab_wall">Tempo Ativo</button>
           </div>
         </div>
+        <div id="timeline-stats" class="chart-stats-strip"></div>
         <div id="timeline-chart" class="chart-box"></div>
       </article>
 
@@ -194,6 +210,7 @@
           <h2 data-i18n="panel_models_ranking">Ranking de Modelos</h2>
           <div class="metric-tabs" id="models-metric-tabs">
             <button type="button" class="tab active" data-metric="total_tokens" data-i18n="tab_tokens">Tokens</button>
+            <button type="button" class="tab" data-metric="total_cost_usd" data-i18n="tab_cost">Custo</button>
             <button type="button" class="tab" data-metric="sessions" data-i18n="tab_sessions">Sessões</button>
             <button type="button" class="tab" data-metric="total_active_wall_seconds" data-i18n="tab_wall">Tempo Ativo</button>
           </div>
@@ -276,6 +293,8 @@
       <div id="modal-body" class="modal-body"></div>
     </div>
   </dialog>
+
+  <div id="chart-tooltip" class="chart-tooltip hidden" role="status"></div>
 
   <script src="/i18n.js"></script>
   <script src="/app.js"></script>

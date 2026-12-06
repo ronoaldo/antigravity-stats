@@ -146,6 +146,9 @@ type GroupMetrics struct {
 	AvgModelTurns          float64 `json:"avg_model_turns"`
 	AvgToolCalls           float64 `json:"avg_tool_calls"`
 	AvgTokens              float64 `json:"avg_tokens"`
+	InputTokens            int64   `json:"input_tokens"`
+	CacheReadTokens        int64   `json:"cache_read_tokens"`
+	OutputTokens           int64   `json:"output_tokens"`
 	TotalTokens            int64   `json:"total_tokens"`
 	TotalCostUSD           float64 `json:"total_cost_usd"`
 	AvgCostUSD             float64 `json:"avg_cost_usd"`
@@ -168,6 +171,7 @@ type DayBucket struct {
 	ModelTurns        int     `json:"model_turns"`
 	ToolCalls         int     `json:"tool_calls"`
 	TotalTokens       int64   `json:"total_tokens"`
+	EstimatedCostUSD  float64 `json:"estimated_cost_usd"`
 	ActiveWallSeconds float64 `json:"active_wall_seconds"`
 }
 

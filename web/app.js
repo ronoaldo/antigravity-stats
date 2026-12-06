@@ -23,7 +23,16 @@
   }
 
   const STORAGE_PROJECTS = 'ag_stats_projects';
+  const STORAGE_PROJECTS_OPEN = 'ag_stats_projects_open';
   const PROJECTS_COLLAPSED = 12;
+
+  function loadProjectsPanelOpen() {
+    try {
+      return localStorage.getItem(STORAGE_PROJECTS_OPEN) === 'true';
+    } catch (_) {
+      return false;
+    }
+  }
 
   function loadSelectedProjects() {
     try {
@@ -52,6 +61,7 @@
     projectSort: 'cost',
     projectQuery: '',
     projectsExpanded: false,
+    projectsPanelOpen: loadProjectsPanelOpen(),
     projectItems: [],
     lang: detectInitialLang(),
     theme: detectInitialTheme(),
@@ -64,6 +74,10 @@
     app: document.getElementById('filter-app'),
     model: document.getElementById('filter-model'),
     projectsSection: document.getElementById('projects-panel'),
+    projectsToggle: document.getElementById('projects-toggle'),
+    projectsExpandBtn: document.getElementById('projects-expand-btn'),
+    projectsBadges: document.getElementById('projects-badges'),
+    projectsClearInline: document.getElementById('projects-clear-inline'),
     projectsList: document.getElementById('projects-list'),
     projectsSearch: document.getElementById('projects-search'),
     projectsSummary: document.getElementById('projects-summary'),
@@ -71,15 +85,18 @@
     projectsClear: document.getElementById('projects-clear'),
     projectsVisible: document.getElementById('projects-select-visible'),
     projectsMore: document.getElementById('projects-more'),
+    btnResetFilters: document.getElementById('btn-reset-filters'),
     subagent: document.getElementById('filter-subagent'),
     from: document.getElementById('filter-from'),
     to: document.getElementById('filter-to'),
     search: document.getElementById('filter-search'),
     telemetry: document.getElementById('filter-telemetry'),
     kpiGrid: document.getElementById('kpi-grid'),
+    timelineStats: document.getElementById('timeline-stats'),
     timelineChart: document.getElementById('timeline-chart'),
     toolsChart: document.getElementById('tools-chart'),
     modelsChart: document.getElementById('models-chart'),
+    chartTooltip: document.getElementById('chart-tooltip'),
     byModelTable: document.getElementById('by-model-table'),
     sessionCount: document.getElementById('session-count'),
     sessionsTbody: document.getElementById('sessions-tbody'),
@@ -297,13 +314,34 @@
   function fmtDuration(sec) {
     const s = Number(sec || 0);
     if (s <= 0) return '0s';
-    if (s < 60) return `${s.toFixed(1)}s`;
+    if (s < 60) {
+      return `${Number(s.toFixed(1)).toLocaleString(numberLocale(), {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1,
+      })}s`;
+    }
     const total = Math.floor(s);
     const h = Math.floor(total / 3600);
     const m = Math.floor((total % 3600) / 60);
     const rem = total % 60;
     if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m ${String(rem).padStart(2, '0')}s`;
     return `${m}m ${String(rem).padStart(2, '0')}s`;
+  }
+
+  function fmtSessionCount(n) {
+    const count = Number(n || 0);
+    return tr(count === 1 ? 'kpi_sessions_count_one' : 'kpi_sessions_count', { n: fmtInt(count) });
+  }
+
+  function fmtDayCount(n) {
+    const count = Number(n || 0);
+    return tr(count === 1 ? 'timeline_days_one' : 'timeline_days_many', { n: fmtInt(count) });
+  }
+
+  function shortUUID(id) {
+    const s = String(id || '');
+    if (s.length <= 16) return s;
+    return `${s.slice(0, 8)}…${s.slice(-4)}`;
   }
 
   function fmtDate(iso) {
@@ -327,16 +365,37 @@
       .replace(/"/g, '&quot;');
   }
 
+  function hasActiveFilters() {
+    return (
+      (el.app.value && el.app.value !== 'all') ||
+      (el.model.value && el.model.value !== 'all') ||
+      (el.subagent.value && el.subagent.value !== 'all') ||
+      (el.telemetry.value && el.telemetry.value !== 'tokens') ||
+      Boolean(el.from.value) ||
+      Boolean(el.to.value) ||
+      Boolean(el.search.value.trim()) ||
+      state.projects.size > 0
+    );
+  }
+
+  function updateResetFiltersButton() {
+    if (el.btnResetFilters) {
+      el.btnResetFilters.classList.toggle('hidden', !hasActiveFilters());
+    }
+  }
+
   function render() {
     const data = state.data;
     if (!data) return;
     const sum = data.summary;
 
+    updateResetFiltersButton();
+
     const nonEmpty = Math.max(0, (data.total_available || sum.total_sessions) - (data.empty_sessions || 0));
     const emptyNote = data.empty_sessions > 0
       ? tr('coverage_empty_note', { count: data.empty_sessions })
       : '';
-    el.coverage.textContent = tr('coverage_line', {
+    el.coverage.textContent = tr(sum.total_sessions === 1 ? 'coverage_line_one' : 'coverage_line', {
       total: sum.total_sessions,
       main: sum.main_sessions,
       sub: sum.subagent_sessions,
@@ -390,12 +449,15 @@
       ? fmtNum(sum.total_model_turns / sum.total_user_turns, 1)
       : fmtNum(0, 1);
     const activePct = fmtPct(sum.total_active_wall_seconds, sum.total_wall_seconds);
+    const activeRatio = sum.total_wall_seconds > 0
+      ? Math.min(100, Math.max(0, (sum.total_active_wall_seconds / sum.total_wall_seconds) * 100))
+      : 0;
 
     el.kpiGrid.innerHTML = `
       <article class="kpi-card">
         <div class="kpi-head">
           <div class="kpi-label">${escapeHtml(tr('kpi_tokens_acc'))}</div>
-          <span class="kpi-tag">${escapeHtml(tr('kpi_sessions_count', { n: sum.sessions_with_tokens }))}</span>
+          <span class="kpi-tag kpi-pill-ok">${escapeHtml(fmtSessionCount(sum.sessions_with_tokens))}</span>
         </div>
         <div class="kpi-hero-row">
           <div class="kpi-value" title="${escapeHtml(tr('kpi_tokens_title', { n: fmtInt(sum.total_tokens) }))}">${escapeHtml(fmtCompact(sum.total_tokens))}</div>
@@ -417,7 +479,7 @@
           </div>
           <div class="kv-row">
             <span class="kv-key">${escapeHtml(tr('kpi_cache_hit'))}</span>
-            <span class="kv-val">${escapeHtml(cacheHitPct)} (${escapeHtml(fmtUSD(sum.total_cache_saved_usd))})</span>
+            <span class="kv-val">${escapeHtml(cacheHitPct)} · ${escapeHtml(tr('kpi_saved_short', { saved: fmtUSD(sum.total_cache_saved_usd) }))}</span>
           </div>
         </div>
       </article>
@@ -435,19 +497,19 @@
         <div class="kv-list">
           <div class="kv-row" title="${escapeHtml(fmtInt(sum.avg_input_tokens))}">
             <span class="kv-key"><span class="dot dot-in"></span>${escapeHtml(tr('kpi_input_avg'))}</span>
-            <span class="kv-val">${escapeHtml(fmtCompact(sum.avg_input_tokens))}</span>
+            <span class="kv-val">${escapeHtml(fmtCompact(sum.avg_input_tokens))} (${escapeHtml(fmtPct(sum.avg_input_tokens, sum.avg_tokens))})</span>
           </div>
           <div class="kv-row" title="${escapeHtml(fmtInt(sum.avg_cache_read_tokens))}">
             <span class="kv-key"><span class="dot dot-cache"></span>${escapeHtml(tr('kpi_cache_avg'))}</span>
-            <span class="kv-val">${escapeHtml(fmtCompact(sum.avg_cache_read_tokens))}</span>
+            <span class="kv-val">${escapeHtml(fmtCompact(sum.avg_cache_read_tokens))} (${escapeHtml(fmtPct(sum.avg_cache_read_tokens, sum.avg_tokens))})</span>
           </div>
           <div class="kv-row" title="${escapeHtml(fmtInt(sum.avg_output_tokens))}">
             <span class="kv-key"><span class="dot dot-out"></span>${escapeHtml(tr('kpi_output_avg'))}</span>
-            <span class="kv-val">${escapeHtml(fmtCompact(sum.avg_output_tokens))}</span>
+            <span class="kv-val">${escapeHtml(fmtCompact(sum.avg_output_tokens))} (${escapeHtml(fmtPct(sum.avg_output_tokens, sum.avg_tokens))})</span>
           </div>
           <div class="kv-row">
             <span class="kv-key">${escapeHtml(tr('kpi_with_telemetry'))}</span>
-            <span class="kv-val">${sum.sessions_with_tokens} / ${sum.total_sessions}</span>
+            <span class="kv-val">${fmtInt(sum.sessions_with_tokens)} / ${fmtInt(sum.total_sessions)}</span>
           </div>
         </div>
       </article>
@@ -455,7 +517,7 @@
       <article class="kpi-card">
         <div class="kpi-head">
           <div class="kpi-label">${escapeHtml(tr('kpi_turns_tools'))}</div>
-          <span class="kpi-tag">${escapeHtml(tr('kpi_sessions_count', { n: sum.sessions_with_transcript }))}</span>
+          <span class="kpi-tag">${escapeHtml(fmtSessionCount(sum.sessions_with_transcript))}</span>
         </div>
         <div class="kpi-dual">
           <div class="kpi-dual-item">
@@ -490,7 +552,7 @@
       <article class="kpi-card">
         <div class="kpi-head">
           <div class="kpi-label">${escapeHtml(tr('kpi_wall_time'))}</div>
-          <span class="kpi-tag">${escapeHtml(tr('kpi_active_pct', { pct: activePct }))}</span>
+          <span class="kpi-tag kpi-pill-ok">${escapeHtml(tr('kpi_active_pct', { pct: activePct }))}</span>
         </div>
         <div class="kpi-dual">
           <div class="kpi-dual-item">
@@ -501,6 +563,9 @@
             <div class="kpi-dual-value">${escapeHtml(fmtDuration(sum.avg_total_wall_seconds))}</div>
             <div class="kpi-dual-label">${escapeHtml(tr('kpi_total_avg'))}</div>
           </div>
+        </div>
+        <div class="kpi-ratio-track" aria-hidden="true">
+          <div class="kpi-ratio-fill" style="width:${activeRatio.toFixed(1)}%"></div>
         </div>
         <div class="kv-list">
           <div class="kv-row">
@@ -513,14 +578,23 @@
           </div>
           <div class="kv-row">
             <span class="kv-key">${escapeHtml(tr('kpi_measured_sessions'))}</span>
-            <span class="kv-val">${sum.sessions_with_transcript} / ${sum.total_sessions}</span>
+            <span class="kv-val">${fmtInt(sum.sessions_with_transcript)} / ${fmtInt(sum.total_sessions)}</span>
           </div>
         </div>
       </article>`;
   }
 
+  function formatTimelineVal(metric, val) {
+    if (metric === 'active_wall_seconds') return fmtDuration(val);
+    if (metric === 'estimated_cost_usd') return fmtUSD(val);
+    if (metric === 'total_tokens') return fmtCompact(val);
+    return fmtInt(val);
+  }
+
   function renderTimeline(buckets) {
     if (!buckets.length) {
+      el.timelineStats.innerHTML = '';
+      el.timelineStats.classList.add('hidden');
       el.timelineChart.innerHTML = `<div class="empty-state">${escapeHtml(tr('empty_timeline'))}</div>`;
       return;
     }
@@ -528,44 +602,75 @@
     const slice = buckets.slice(-30);
     const metric = state.timelineMetric;
     const values = slice.map((b) => Number(b[metric] || 0));
-    const maxVal = Math.max(...values, 1);
+    const maxVal = Math.max(...values, metric === 'estimated_cost_usd' ? 0.0001 : 1);
+    const totalVal = values.reduce((a, b) => a + b, 0);
+    const avgVal = totalVal / slice.length;
+    let peakIdx = 0;
+    for (let i = 1; i < values.length; i++) {
+      if (values[i] > values[peakIdx]) peakIdx = i;
+    }
+
+    el.timelineStats.classList.remove('hidden');
+    el.timelineStats.innerHTML = `
+      <span class="chart-stat-item">${escapeHtml(tr('timeline_total', { val: '' }))}<strong>${escapeHtml(formatTimelineVal(metric, totalVal))}</strong></span>
+      <span class="chart-stat-item">${escapeHtml(tr('timeline_avg', { val: '' }))}<strong>${escapeHtml(formatTimelineVal(metric, avgVal))}</strong></span>
+      <span class="chart-stat-item">${escapeHtml(tr('timeline_peak', { val: formatTimelineVal(metric, values[peakIdx]), date: slice[peakIdx].date.slice(5) }))}</span>
+      <span class="chart-stat-item">${escapeHtml(fmtDayCount(slice.length))}</span>
+    `;
 
     const w = 640;
     const h = 210;
-    const padL = 12;
-    const padR = 12;
-    const padT = 18;
-    const padB = 34;
+    const padL = 52;
+    const padR = 14;
+    const padT = 22;
+    const padB = 30;
     const plotW = w - padL - padR;
     const plotH = h - padT - padB;
     const step = plotW / slice.length;
-    const barW = Math.max(4, Math.min(28, step * 0.72));
+    const barW = Math.max(6, Math.min(34, step * 0.65));
+
+    const gridLines = [0, 0.5, 1].map((frac) => {
+      const gy = padT + plotH * (1 - frac);
+      const tickVal = maxVal * frac;
+      const tickLabel = frac === 0 ? '0' : formatTimelineVal(metric, tickVal);
+      const cls = frac === 0 ? 'chart-axis' : 'chart-gridline';
+      return `
+        <line x1="${padL}" y1="${gy.toFixed(1)}" x2="${w - padR}" y2="${gy.toFixed(1)}" class="${cls}"></line>
+        <text x="${padL - 6}" y="${(gy + 3.5).toFixed(1)}" text-anchor="end" class="chart-label">${escapeHtml(tickLabel)}</text>`;
+    }).join('');
 
     const bars = slice
       .map((b, i) => {
         const val = Number(b[metric] || 0);
-        const bh = Math.max(2, (val / maxVal) * plotH);
+        const bh = Math.max(val > 0 ? 3 : 0, (val / maxVal) * plotH);
         const x = padL + i * step + (step - barW) / 2;
         const y = padT + plotH - bh;
-        const label = metric === 'active_wall_seconds' ? fmtDuration(val) : fmtInt(val);
+        const label = formatTimelineVal(metric, val);
+        const tip = tr('timeline_tooltip', {
+          date: b.date,
+          val: label,
+          sessions: fmtSessionCount(b.sessions),
+          cost: fmtUSD(b.estimated_cost_usd || 0),
+        });
         const showLabel = i === 0 || i === slice.length - 1 || slice.length <= 10 || i % Math.ceil(slice.length / 6) === 0;
         const dateTag = showLabel
-          ? `<text x="${(x + barW / 2).toFixed(1)}" y="${h - 10}" text-anchor="middle" class="chart-label">${b.date.slice(5)}</text>`
+          ? `<text x="${(x + barW / 2).toFixed(1)}" y="${h - 8}" text-anchor="middle" class="chart-label">${b.date.slice(5)}</text>`
+          : '';
+        const valTag = slice.length <= 10 && val > 0
+          ? `<text x="${(x + barW / 2).toFixed(1)}" y="${Math.max(12, y - 5).toFixed(1)}" text-anchor="middle" class="chart-bar-val">${escapeHtml(label)}</text>`
           : '';
         return `
-          <g>
-            <title>${escapeHtml(tr('timeline_tooltip', { date: b.date, val: label, sessions: b.sessions }))}</title>
-            <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" class="chart-bar"></rect>
+          <g class="chart-bar-hit" data-tooltip="${escapeHtml(tip)}">
+            <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="4" class="chart-bar"></rect>
+            ${valTag}
             ${dateTag}
           </g>`;
       })
       .join('');
 
-    const maxLabel = metric === 'active_wall_seconds' ? fmtDuration(maxVal) : fmtInt(maxVal);
     el.timelineChart.innerHTML = `
       <svg viewBox="0 0 ${w} ${h}" class="chart-svg" role="img" aria-label="${escapeHtml(tr('panel_timeline'))}">
-        <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" class="chart-axis"></line>
-        <text x="${padL}" y="13" class="chart-label">${escapeHtml(tr('timeline_max', { max: maxLabel, days: slice.length }))}</text>
+        ${gridLines}
         ${bars}
       </svg>`;
   }
@@ -590,8 +695,52 @@
     return list.sort((a, b) => (a.key === 'none') - (b.key === 'none') || by(a, b));
   }
 
+  function setProjectsPanelOpen(open) {
+    state.projectsPanelOpen = Boolean(open);
+    try {
+      localStorage.setItem(STORAGE_PROJECTS_OPEN, state.projectsPanelOpen ? 'true' : 'false');
+    } catch (_) {}
+    if (el.projectsSection) {
+      el.projectsSection.classList.toggle('collapsed', !state.projectsPanelOpen);
+    }
+    if (el.projectsToggle) {
+      el.projectsToggle.setAttribute('aria-expanded', state.projectsPanelOpen ? 'true' : 'false');
+      const chev = el.projectsToggle.querySelector('.projects-chevron');
+      if (chev) chev.textContent = state.projectsPanelOpen ? '▾' : '▸';
+    }
+    if (el.projectsExpandBtn) {
+      el.projectsExpandBtn.textContent = tr(state.projectsPanelOpen ? 'projects_collapse' : 'projects_expand');
+    }
+  }
+
+  function renderProjectBadges(items) {
+    if (!el.projectsBadges) return;
+    if (state.projects.size === 0) {
+      el.projectsBadges.innerHTML = `<span class="proj-badge proj-badge-all">${escapeHtml(tr('projects_all_badge'))}</span>`;
+      if (el.projectsClearInline) el.projectsClearInline.classList.add('hidden');
+      return;
+    }
+
+    const byKey = new Map(items.map((p) => [p.key, p]));
+    const badges = [...state.projects].map((key) => {
+      const p = byKey.get(key);
+      const label = p ? projectLabel(p) : (key === 'none' ? tr('proj_none') : key);
+      const removeLabel = tr('projects_remove_badge', { name: label });
+      return `
+        <span class="proj-badge">
+          <span>${escapeHtml(label)}</span>
+          <button type="button" class="proj-badge-remove" data-remove-project="${escapeHtml(key)}" aria-label="${escapeHtml(removeLabel)}" title="${escapeHtml(removeLabel)}">×</button>
+        </span>`;
+    });
+    el.projectsBadges.innerHTML = badges.join('');
+    if (el.projectsClearInline) el.projectsClearInline.classList.remove('hidden');
+  }
+
   function renderProjects(items) {
     state.projectItems = items;
+    setProjectsPanelOpen(state.projectsPanelOpen);
+    renderProjectBadges(items);
+
     const maxCost = Math.max(...items.map((p) => p.cost_usd), 0.0001);
     const sorted = sortedProjects([...items]);
     const hiddenByCollapse = !state.projectsExpanded && !state.projectQuery.trim();
@@ -636,7 +785,8 @@
     const selected = items.filter((p) => state.projects.has(p.key));
     el.projectsClear.disabled = state.projects.size === 0;
     if (state.projects.size === 0) {
-      el.projectsSummary.textContent = tr('projects_summary_all', { count: items.length });
+      const countLabel = tr(items.length === 1 ? 'projects_count_one' : 'projects_count_many', { n: fmtInt(items.length) });
+      el.projectsSummary.textContent = tr('projects_summary_all', { countLabel });
     } else {
       const cost = selected.reduce((a, p) => a + p.cost_usd, 0);
       const tokens = selected.reduce((a, p) => a + p.total_tokens, 0);
@@ -654,57 +804,42 @@
     fetchStats();
   }
 
-  function renderHorizontalBars(container, ariaLabel, items, options = {}) {
-    const labelW = options.labelW || 175;
-    const valW = options.valW || 68;
-    const maxChars = options.maxChars || 25;
-    const barClass = options.barClass || 'chart-bar-secondary';
-    const maxVal = Math.max(...items.map((it) => it.value), 1);
-    const rowH = 22;
-    const h = Math.max(120, items.length * rowH + 12);
-    const w = 560;
-    const barArea = w - labelW - valW - 12;
-
-    const rows = items
-      .map((it, idx) => {
-        const y = idx * rowH + 6;
-        const bw = it.value > 0 ? Math.max(3, (it.value / maxVal) * barArea) : 0;
-        const titleTag = it.tooltip ? `<title>${escapeHtml(it.tooltip)}</title>` : '';
-        const truncated = it.label.length > maxChars ? `${it.label.slice(0, maxChars - 1)}…` : it.label;
-        return `
-          <g>
-            ${titleTag}
-            <text x="4" y="${y + 13}" class="chart-label">${escapeHtml(truncated)}</text>
-            <rect x="${labelW}" y="${y + 3}" width="${bw.toFixed(1)}" height="13" rx="3" class="${barClass}"></rect>
-            <text x="${w - 4}" y="${y + 13}" text-anchor="end" class="chart-value">${escapeHtml(it.displayValue)}</text>
-          </g>`;
-      })
-      .join('');
-
-    container.innerHTML = `
-      <svg viewBox="0 0 ${w} ${h}" class="chart-svg" role="img" aria-label="${escapeHtml(ariaLabel)}">
-        ${rows}
-      </svg>`;
-  }
-
   function renderToolsChart(tools) {
     if (!tools.length) {
       el.toolsChart.innerHTML = `<div class="empty-state">${escapeHtml(tr('empty_tools'))}</div>`;
       return;
     }
 
-    const items = tools.slice(0, 10).map((t) => ({
-      label: t.name,
-      value: t.count,
-      displayValue: fmtInt(t.count),
-      tooltip: `${t.name}: ${fmtInt(t.count)}`,
-    }));
-    renderHorizontalBars(el.toolsChart, tr('panel_tools'), items, {
-      labelW: 165,
-      valW: 58,
-      maxChars: 24,
-      barClass: 'chart-bar-secondary',
-    });
+    const slice = tools.slice(0, 10);
+    const totalCalls = tools.reduce((a, t) => a + Number(t.count || 0), 0);
+    const maxVal = Math.max(...slice.map((t) => t.count), 1);
+
+    el.toolsChart.innerHTML = `
+      <div class="rank-list" role="list" aria-label="${escapeHtml(tr('panel_tools'))}">
+        ${slice
+          .map((t, idx) => {
+            const pctMax = (t.count / maxVal) * 100;
+            const share = fmtPct(t.count, totalCalls);
+            const tip = tr('tools_tooltip', { name: t.name, count: fmtInt(t.count), pct: share });
+            return `
+              <div class="rank-row" role="listitem" data-tooltip="${escapeHtml(tip)}">
+                <div class="rank-top">
+                  <div class="rank-name-wrap">
+                    <span class="rank-idx">#${idx + 1}</span>
+                    <span class="rank-name">${escapeHtml(t.name)}</span>
+                  </div>
+                  <div class="rank-vals">
+                    <span class="rank-pct">${escapeHtml(share)}</span>
+                    <span class="rank-main-val">${escapeHtml(fmtInt(t.count))}</span>
+                  </div>
+                </div>
+                <div class="rank-track" aria-hidden="true">
+                  <div class="rank-fill rank-fill-ok" style="width:${pctMax.toFixed(1)}%"></div>
+                </div>
+              </div>`;
+          })
+          .join('')}
+      </div>`;
   }
 
   function renderModelsRanking(models) {
@@ -724,32 +859,65 @@
       })
       .slice(0, 10);
 
+    const totalMetric = models.reduce((a, m) => a + Number(m[metric] || 0), 0);
+    const maxVal = Math.max(...sorted.map((m) => Number(m[metric] || 0)), metric === 'total_cost_usd' ? 0.0001 : 1);
+
     const formatMetric = (m) => {
       const val = Number(m[metric] || 0);
       if (metric === 'total_tokens') return fmtCompact(val);
+      if (metric === 'total_cost_usd') return fmtUSD(val);
       if (metric === 'total_active_wall_seconds') return fmtDuration(val);
       return fmtInt(val);
     };
 
-    const items = sorted.map((m) => ({
-      label: m.key,
-      value: Number(m[metric] || 0),
-      displayValue: formatMetric(m),
-      tooltip: tr('models_ranking_tooltip', {
-        model: m.key,
-        tokens: fmtCompact(m.total_tokens),
-        sessions: fmtInt(m.sessions),
-        active: fmtDuration(m.total_active_wall_seconds),
-        cost: m.sessions_with_tokens > 0 ? fmtUSD(m.total_cost_usd) : '-',
-      }),
-    }));
+    el.modelsChart.innerHTML = `
+      <div class="rank-list" role="list" aria-label="${escapeHtml(tr('panel_models_ranking'))}">
+        ${sorted
+          .map((m, idx) => {
+            const val = Number(m[metric] || 0);
+            const pctMax = (val / maxVal) * 100;
+            const share = fmtPct(val, totalMetric);
+            const tip = tr('models_ranking_tooltip', {
+              model: m.key,
+              tokens: fmtCompact(m.total_tokens),
+              sessions: fmtSessionCount(m.sessions),
+              active: fmtDuration(m.total_active_wall_seconds),
+              cost: m.sessions_with_tokens > 0 ? fmtUSD(m.total_cost_usd) : '-',
+            });
 
-    renderHorizontalBars(el.modelsChart, tr('panel_models_ranking'), items, {
-      labelW: 195,
-      valW: 78,
-      maxChars: 27,
-      barClass: 'chart-bar',
-    });
+            let barHtml = `<div class="rank-fill" style="width:${pctMax.toFixed(1)}%"></div>`;
+            if (metric === 'total_tokens' && m.total_tokens > 0) {
+              const inW = ((m.input_tokens || 0) / m.total_tokens) * pctMax;
+              const cacheW = ((m.cache_read_tokens || 0) / m.total_tokens) * pctMax;
+              const outW = Math.max(0, pctMax - inW - cacheW);
+              barHtml = `
+                <div class="rank-seg-in" style="width:${inW.toFixed(1)}%"></div>
+                <div class="rank-seg-cache" style="width:${cacheW.toFixed(1)}%"></div>
+                <div class="rank-seg-out" style="width:${outW.toFixed(1)}%"></div>`;
+            }
+
+            const costTag = m.sessions_with_tokens > 0 && metric !== 'total_cost_usd'
+              ? `<span class="cost-val">${escapeHtml(fmtUSD(m.total_cost_usd))}</span>`
+              : '';
+
+            return `
+              <div class="rank-row" role="listitem" data-tooltip="${escapeHtml(tip)}">
+                <div class="rank-top">
+                  <div class="rank-name-wrap">
+                    <span class="rank-idx">#${idx + 1}</span>
+                    <span class="rank-name" title="${escapeHtml(m.key)}">${escapeHtml(m.key)}</span>
+                  </div>
+                  <div class="rank-vals">
+                    ${costTag}
+                    <span class="rank-pct">${escapeHtml(share)}</span>
+                    <span class="rank-main-val">${escapeHtml(formatMetric(m))}</span>
+                  </div>
+                </div>
+                <div class="rank-track" aria-hidden="true">${barHtml}</div>
+              </div>`;
+          })
+          .join('')}
+      </div>`;
   }
 
   function renderGroupTable(container, label, rows) {
@@ -777,7 +945,7 @@
             .map(
               (r) => `
               <tr>
-                <td><strong>${escapeHtml(r.key)}</strong></td>
+                <td class="model-cell" title="${escapeHtml(r.key)}"><strong>${escapeHtml(r.key)}</strong></td>
                 <td class="num">${r.sessions}</td>
                 <td class="num">${fmtNum(r.avg_user_turns, 1)} / ${fmtNum(r.avg_model_turns, 1)}</td>
                 <td class="num">${fmtNum(r.avg_tool_calls, 1)}</td>
@@ -937,20 +1105,25 @@
       .filter(Boolean)
       .join(' ');
 
+    const hasTitle = Boolean(s.title && s.title !== s.id);
+    const titleLabel = hasTitle ? s.title : shortUUID(s.id);
+    const subIdHtml = hasTitle ? `<div class="mono" title="${escapeHtml(s.id)}">${escapeHtml(shortUUID(s.id))}</div>` : '';
+    const modelName = s.primary_model || (s.models && s.models.join(', ')) || '-';
+
     return `
       <tr class="${rowClasses}" data-open-id="${escapeHtml(s.id)}" data-open-app="${escapeHtml(s.app)}">
         <td class="title-cell">
           <div class="tree-row-wrap">
             ${toggleHtml}
             <div>
-              <button type="button" class="session-link" data-open-id="${escapeHtml(s.id)}" data-open-app="${escapeHtml(s.app)}">${escapeHtml(s.title)}</button>
-              <div class="mono">${escapeHtml(s.id)}</div>
+              <button type="button" class="session-link" data-open-id="${escapeHtml(s.id)}" data-open-app="${escapeHtml(s.app)}" title="${escapeHtml(s.id)}">${escapeHtml(titleLabel)}</button>
+              ${subIdHtml}
             </div>
           </div>
         </td>
         <td><span class="badge ${appBadge}">${escapeHtml(s.app)}</span></td>
         <td>${typeHtml}</td>
-        <td>${escapeHtml(s.primary_model || (s.models && s.models.join(', ')) || '-')}</td>
+        <td class="model-cell" title="${escapeHtml(modelName)}">${escapeHtml(modelName)}</td>
         <td class="num">${escapeHtml(fmtDate(started))}</td>
         <td class="num">${turnsCell}</td>
         <td class="num">${toolsCell}</td>
@@ -1262,6 +1435,80 @@
         document.querySelectorAll('.btn-chip[data-days]').forEach((b) => b.classList.remove('active'));
       }
       fetchStats();
+    });
+  }
+
+  if (el.projectsToggle) {
+    el.projectsToggle.addEventListener('click', () => setProjectsPanelOpen(!state.projectsPanelOpen));
+  }
+  if (el.projectsExpandBtn) {
+    el.projectsExpandBtn.addEventListener('click', () => setProjectsPanelOpen(!state.projectsPanelOpen));
+  }
+  if (el.projectsBadges) {
+    el.projectsBadges.addEventListener('click', (ev) => {
+      const rmBtn = ev.target.closest('[data-remove-project]');
+      if (rmBtn) {
+        ev.stopPropagation();
+        const key = rmBtn.dataset.removeProject;
+        setProjectSelection((set) => set.delete(key));
+        return;
+      }
+      if (!state.projectsPanelOpen) {
+        setProjectsPanelOpen(true);
+      }
+    });
+  }
+  if (el.projectsClearInline) {
+    el.projectsClearInline.addEventListener('click', () => setProjectSelection((set) => set.clear()));
+  }
+
+  if (el.btnResetFilters) {
+    el.btnResetFilters.addEventListener('click', () => {
+      el.app.value = 'all';
+      el.model.value = 'all';
+      el.subagent.value = 'all';
+      el.telemetry.value = 'tokens';
+      el.from.value = '';
+      el.to.value = '';
+      el.search.value = '';
+      document.querySelectorAll('.btn-chip[data-days]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.days === 'all');
+      });
+      state.projects.clear();
+      saveSelectedProjects();
+      fetchStats();
+    });
+  }
+
+  if (el.chartTooltip) {
+    const positionTooltip = (ev) => {
+      const pad = 12;
+      const rect = el.chartTooltip.getBoundingClientRect();
+      let left = ev.clientX + pad;
+      let top = ev.clientY - rect.height - pad;
+      if (left + rect.width > window.innerWidth - 8) left = ev.clientX - rect.width - pad;
+      if (top < 8) top = ev.clientY + pad;
+      el.chartTooltip.style.left = `${left}px`;
+      el.chartTooltip.style.top = `${top}px`;
+    };
+    document.addEventListener('mouseover', (ev) => {
+      const target = ev.target.closest('[data-tooltip]');
+      if (!target) return;
+      el.chartTooltip.textContent = target.dataset.tooltip;
+      el.chartTooltip.classList.remove('hidden');
+      positionTooltip(ev);
+    });
+    document.addEventListener('mousemove', (ev) => {
+      if (!el.chartTooltip.classList.contains('hidden')) {
+        positionTooltip(ev);
+      }
+    });
+    document.addEventListener('mouseout', (ev) => {
+      const target = ev.target.closest('[data-tooltip]');
+      if (!target) return;
+      if (!target.contains(ev.relatedTarget)) {
+        el.chartTooltip.classList.add('hidden');
+      }
     });
   }
 
