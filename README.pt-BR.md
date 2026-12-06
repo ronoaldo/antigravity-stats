@@ -46,7 +46,19 @@ go run .
 | `-antigravity-dir` | `~/.gemini/antigravity` | Diretório de dados do Antigravity |
 | `-cli-dir` | `~/.gemini/antigravity-cli` | Diretório de dados do Antigravity CLI |
 | `-pricing` | `""` | Arquivo JSON opcional com preços por 1M de tokens |
+| `-projects` | `""` | Arquivo JSON opcional que agrupa pastas em projetos nomeados (ex.: pastas renomeadas/movidas). Usa `<user config dir>/antigravity-stats/projects.json` por padrão quando existir |
 | `-summary` | `false` | Imprime o resumo agregado em JSON (sessões com telemetria completa) e encerra |
+
+### Projetos (`-projects`)
+
+As sessões são agrupadas pela pasta de trabalho. Caminhos com symlinks são mesclados automaticamente.
+Para também mesclar pastas renomeadas ou movidas, passe um arquivo JSON mapeando o nome do projeto para suas pastas:
+
+```json
+{
+  "driveway": ["/home/me/workspace/driveway", "/home/me/workspace/old-driveway-name"]
+}
+```
 
 ### Sobrescrita de Preços (`-pricing`)
 
