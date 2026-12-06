@@ -63,6 +63,18 @@ func TestEndpoints(t *testing.T) {
 		t.Fatalf("unexpected filtered stats: %+v", resp.Summary)
 	}
 
+	// Project filter: repeated "project" params, facets stay unfiltered.
+	req = httptest.NewRequest(http.MethodGet, "/api/stats?project=none&project=/nonexistent", nil)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	var presp stats.Response
+	if err := json.Unmarshal(rec.Body.Bytes(), &presp); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Code != http.StatusOK || presp.Summary.TotalSessions > resp.TotalAvailable {
+		t.Fatalf("project filter failed: code=%d", rec.Code)
+	}
+
 	// Refresh
 	req = httptest.NewRequest(http.MethodPost, "/api/refresh", nil)
 	rec = httptest.NewRecorder()

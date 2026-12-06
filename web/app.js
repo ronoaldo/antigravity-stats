@@ -22,6 +22,23 @@
     return 'light';
   }
 
+  const STORAGE_PROJECTS = 'ag_stats_projects';
+  const PROJECTS_COLLAPSED = 12;
+
+  function loadSelectedProjects() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_PROJECTS) || '[]');
+      if (Array.isArray(saved)) return new Set(saved.filter((k) => typeof k === 'string'));
+    } catch (_) {}
+    return new Set();
+  }
+
+  function saveSelectedProjects() {
+    try {
+      localStorage.setItem(STORAGE_PROJECTS, JSON.stringify([...state.projects]));
+    } catch (_) {}
+  }
+
   const state = {
     data: null,
     sortKey: 'started_at',
@@ -31,6 +48,11 @@
     viewMode: 'tree', // 'tree' or 'flat'
     expanded: new Set(),
     facetsLoaded: false,
+    projects: loadSelectedProjects(),
+    projectSort: 'cost',
+    projectQuery: '',
+    projectsExpanded: false,
+    projectItems: [],
     lang: detectInitialLang(),
     theme: detectInitialTheme(),
     lastModalDetail: null,
@@ -41,6 +63,14 @@
     warnings: document.getElementById('warnings-banner'),
     app: document.getElementById('filter-app'),
     model: document.getElementById('filter-model'),
+    projectsSection: document.getElementById('projects-panel'),
+    projectsList: document.getElementById('projects-list'),
+    projectsSearch: document.getElementById('projects-search'),
+    projectsSummary: document.getElementById('projects-summary'),
+    projectsSort: document.getElementById('projects-sort-tabs'),
+    projectsClear: document.getElementById('projects-clear'),
+    projectsVisible: document.getElementById('projects-select-visible'),
+    projectsMore: document.getElementById('projects-more'),
     subagent: document.getElementById('filter-subagent'),
     from: document.getElementById('filter-from'),
     to: document.getElementById('filter-to'),
@@ -145,6 +175,7 @@
     const params = new URLSearchParams();
     if (el.app.value && el.app.value !== 'all') params.set('app', el.app.value);
     if (el.model.value && el.model.value !== 'all') params.set('model', el.model.value);
+    for (const key of state.projects) params.append('project', key);
     if (el.subagent.value && el.subagent.value !== 'all') params.set('subagent', el.subagent.value);
     if (el.from.value) params.set('from', el.from.value);
     if (el.to.value) params.set('to', el.to.value);
@@ -320,6 +351,8 @@
       el.warnings.classList.add('hidden');
       el.warnings.textContent = '';
     }
+
+    renderProjects(data.facets.projects || []);
 
     const isTree = state.viewMode === 'tree';
     el.btnExpandAll.classList.toggle('hidden', !isTree);
@@ -535,6 +568,90 @@
         <text x="${padL}" y="13" class="chart-label">${escapeHtml(tr('timeline_max', { max: maxLabel, days: slice.length }))}</text>
         ${bars}
       </svg>`;
+  }
+
+  function projectLabel(p) {
+    return p.key === 'none' ? tr('proj_none') : p.label;
+  }
+
+  function sortedProjects(items) {
+    const q = state.projectQuery.trim().toLowerCase();
+    const list = items.filter((p) => {
+      if (!q) return true;
+      return `${projectLabel(p)} ${p.path || ''}`.toLowerCase().includes(q);
+    });
+    const by = {
+      cost: (a, b) => b.cost_usd - a.cost_usd,
+      tokens: (a, b) => b.total_tokens - a.total_tokens,
+      sessions: (a, b) => b.sessions - a.sessions,
+      name: (a, b) => projectLabel(a).localeCompare(projectLabel(b)),
+    }[state.projectSort] || ((a, b) => b.cost_usd - a.cost_usd);
+    // "none" always last, regardless of the sort.
+    return list.sort((a, b) => (a.key === 'none') - (b.key === 'none') || by(a, b));
+  }
+
+  function renderProjects(items) {
+    state.projectItems = items;
+    const maxCost = Math.max(...items.map((p) => p.cost_usd), 0.0001);
+    const sorted = sortedProjects([...items]);
+    const hiddenByCollapse = !state.projectsExpanded && !state.projectQuery.trim();
+    const visible = hiddenByCollapse
+      ? sorted.filter((p, idx) => idx < PROJECTS_COLLAPSED || state.projects.has(p.key))
+      : sorted;
+
+    if (!items.length) {
+      el.projectsList.innerHTML = `<div class="empty-state">${escapeHtml(tr('empty_projects'))}</div>`;
+    } else if (!visible.length) {
+      el.projectsList.innerHTML = `<div class="empty-state">${escapeHtml(tr('projects_no_match'))}</div>`;
+    } else {
+      el.projectsList.innerHTML = visible
+        .map((p) => {
+          const checked = state.projects.has(p.key);
+          const w = Math.max(p.cost_usd > 0 ? 2 : 0, (p.cost_usd / maxCost) * 100);
+          const tip = [p.path || p.key, p.aliased ? tr('proj_aliased') : ''].filter(Boolean).join(' · ');
+          return `
+            <label class="project-card${checked ? ' selected' : ''}" title="${escapeHtml(tip)}">
+              <input type="checkbox" class="project-check" data-project="${escapeHtml(p.key)}" ${checked ? 'checked' : ''} />
+              <span class="project-main">
+                <span class="project-name">${escapeHtml(projectLabel(p))}${p.aliased ? ` <span class="badge">${escapeHtml(tr('proj_alias_badge'))}</span>` : ''}</span>
+                <span class="project-path">${escapeHtml('\u200E' + (p.key === 'none' ? tr('proj_none_hint') : p.path || p.key))}</span>
+                <svg class="project-bar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true">
+                  <rect class="project-bar-bg" x="0" y="0" width="100" height="4"></rect>
+                  <rect class="project-bar-fill" x="0" y="0" width="${w.toFixed(1)}" height="4"></rect>
+                </svg>
+                <span class="project-meta">${escapeHtml(fmtCompact(p.total_tokens))} · ${escapeHtml(tr(p.sessions === 1 ? 'proj_sessions_one' : 'proj_sessions', { n: fmtInt(p.sessions) }))}</span>
+              </span>
+              <span class="project-cost">${escapeHtml(fmtUSD(p.cost_usd))}</span>
+            </label>`;
+        })
+        .join('');
+    }
+
+    const hiddenCount = sorted.length - visible.length;
+    el.projectsMore.classList.toggle('hidden', !(hiddenCount > 0 || (state.projectsExpanded && sorted.length > PROJECTS_COLLAPSED && !state.projectQuery.trim())));
+    el.projectsMore.textContent = hiddenCount > 0
+      ? tr('projects_show_all', { count: hiddenCount })
+      : tr('projects_show_less');
+
+    const selected = items.filter((p) => state.projects.has(p.key));
+    el.projectsClear.disabled = state.projects.size === 0;
+    if (state.projects.size === 0) {
+      el.projectsSummary.textContent = tr('projects_summary_all', { count: items.length });
+    } else {
+      const cost = selected.reduce((a, p) => a + p.cost_usd, 0);
+      const tokens = selected.reduce((a, p) => a + p.total_tokens, 0);
+      el.projectsSummary.textContent = tr('projects_summary_selected', {
+        count: state.projects.size,
+        cost: fmtUSD(cost),
+        tokens: fmtCompact(tokens),
+      });
+    }
+  }
+
+  function setProjectSelection(mutator) {
+    mutator(state.projects);
+    saveSelectedProjects();
+    fetchStats();
   }
 
   function renderHorizontalBars(container, ariaLabel, items, options = {}) {
@@ -1147,6 +1264,45 @@
       fetchStats();
     });
   }
+
+  el.projectsList.addEventListener('change', (ev) => {
+    const box = ev.target.closest('.project-check');
+    if (!box) return;
+    setProjectSelection((set) => {
+      if (box.checked) set.add(box.dataset.project);
+      else set.delete(box.dataset.project);
+    });
+  });
+
+  el.projectsClear.addEventListener('click', () => setProjectSelection((set) => set.clear()));
+
+  el.projectsVisible.addEventListener('click', () => {
+    const shown = [...el.projectsList.querySelectorAll('.project-check')].map((b) => b.dataset.project);
+    setProjectSelection((set) => shown.forEach((k) => set.add(k)));
+  });
+
+  el.projectsMore.addEventListener('click', () => {
+    state.projectsExpanded = !state.projectsExpanded;
+    renderProjects(state.projectItems);
+  });
+
+  let projectsSearchTimer = null;
+  el.projectsSearch.addEventListener('input', () => {
+    clearTimeout(projectsSearchTimer);
+    projectsSearchTimer = setTimeout(() => {
+      state.projectQuery = el.projectsSearch.value;
+      renderProjects(state.projectItems);
+    }, 120);
+  });
+
+  el.projectsSort.querySelectorAll('.tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      el.projectsSort.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
+      tab.classList.add('active');
+      state.projectSort = tab.dataset.sort;
+      renderProjects(state.projectItems);
+    });
+  });
 
   let searchTimer = null;
   el.search.addEventListener('input', () => {

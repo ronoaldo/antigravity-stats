@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/csv"
 	"encoding/json"
+	"fmt"
 	"math"
 	"os"
 	"os/exec"
@@ -486,5 +487,125 @@ func TestPricingAndCostCalculation(t *testing.T) {
 	}
 	if math.Abs(detail.Turns[0].EstimatedCostUSD-2.35) > 1e-6 {
 		t.Errorf("expected turn EstimatedCostUSD=2.35, got %v", detail.Turns[0].EstimatedCostUSD)
+	}
+}
+
+func TestPromoPricingBeforeDecember(t *testing.T) {
+	tbl := stats.DefaultPricingTable()
+	brt := time.FixedZone("BRT", -3*3600)
+	before := time.Date(2026, 11, 30, 23, 59, 59, 0, brt)
+	after := time.Date(2026, 12, 1, 0, 0, 0, 0, brt)
+	for _, model := range []string{"gemini-4-argon-high", "gemini-4-carbon"} {
+		// promo: 2 + 0.10*1 + 10*0.1 = 3.10 ; standard: 4 + 0.2 + 2 = 6.20 (1M in, 1M cache, 100k out)
+		cb, _ := tbl.CalculateAt(model, before, 1_000_000, 1_000_000, 100_000)
+		if math.Abs(cb.TotalUSD-3.10) > 1e-6 {
+			t.Errorf("%s promo: got %v want 3.10", model, cb.TotalUSD)
+		}
+		cb, _ = tbl.CalculateAt(model, after, 1_000_000, 1_000_000, 100_000)
+		if math.Abs(cb.TotalUSD-6.20) > 1e-6 {
+			t.Errorf("%s standard: got %v want 6.20", model, cb.TotalUSD)
+		}
+	}
+	// Non-promo model is unaffected by date.
+	a, _ := tbl.CalculateAt("gemini-4-neon", before, 1_000_000, 0, 0)
+	if math.Abs(a.TotalUSD-3.00) > 1e-6 {
+		t.Errorf("neon: got %v", a.TotalUSD)
+	}
+}
+
+func TestFilterClipsUsageByEventTime(t *testing.T) {
+	day := func(d int) time.Time { return time.Date(2026, 11, d, 12, 0, 0, 0, time.UTC) }
+	start := day(1)
+	s := stats.Session{
+		ID: "long", StartedAt: &start, HasTranscript: true, HasTokenTelemetry: true,
+		InputTokens: 300, TotalTokens: 300, EstimatedCostUSD: 3,
+		Usage: []stats.UsageEvent{
+			{At: day(1), InputTokens: 100, InputCostUSD: 1},
+			{At: day(10), InputTokens: 100, InputCostUSD: 1},
+			{At: day(20), InputTokens: 100, InputCostUSD: 1},
+		},
+	}
+	from, to := day(5), day(15)
+	out := stats.FilterSessions([]stats.Session{s}, stats.Filter{From: &from, To: &to})
+	if len(out) != 1 || out[0].TotalTokens != 100 || math.Abs(out[0].EstimatedCostUSD-1) > 1e-9 {
+		t.Fatalf("expected only the day-10 event, got %+v", out)
+	}
+	// Session starting before the window is kept; window with no events drops it.
+	f2, t2 := day(25), day(28)
+	if got := stats.FilterSessions([]stats.Session{s}, stats.Filter{From: &f2, To: &t2}); len(got) != 0 {
+		t.Fatalf("expected no sessions, got %d", len(got))
+	}
+	// Window is not leaked across sessions, and the timeline uses event days.
+	sum := stats.Summarize([]stats.Session{s})
+	if len(sum.Timeline) != 3 || sum.Timeline[1].TotalTokens != 100 {
+		t.Fatalf("unexpected timeline: %+v", sum.Timeline)
+	}
+}
+
+func TestFilterByProjects(t *testing.T) {
+	sessions := []stats.Session{
+		{ID: "a", Projects: []string{"/w/driveway"}, TotalTokens: 10, EstimatedCostUSD: 1},
+		{ID: "b", Projects: []string{"/w/other"}, TotalTokens: 20, EstimatedCostUSD: 5},
+		{ID: "c", TotalTokens: 5, EstimatedCostUSD: 2},
+	}
+	ids := func(f stats.Filter) string {
+		var out string
+		for _, s := range stats.FilterSessions(sessions, f) {
+			out += s.ID
+		}
+		return out
+	}
+	if got := ids(stats.Filter{Projects: []string{"/w/driveway"}}); got != "a" {
+		t.Errorf("driveway: got %q", got)
+	}
+	if got := ids(stats.Filter{Projects: []string{"/w/driveway", stats.ProjectNone}}); got != "ac" {
+		t.Errorf("multi: got %q", got)
+	}
+	if got := ids(stats.Filter{}); got != "abc" {
+		t.Errorf("all: got %q", got)
+	}
+	// Facets ignore the project selection and are ordered by cost, "none" last.
+	resp := stats.BuildResponse(stats.Dataset{Sessions: sessions}, stats.Filter{Projects: []string{"/w/driveway"}})
+	var keys []string
+	for _, p := range resp.Facets.Projects {
+		keys = append(keys, p.Key)
+	}
+	if len(keys) != 3 || keys[0] != "/w/other" || keys[1] != "/w/driveway" || keys[2] != stats.ProjectNone {
+		t.Errorf("facet order: %v", keys)
+	}
+	if resp.Summary.TotalSessions != 1 {
+		t.Errorf("summary sessions: %d", resp.Summary.TotalSessions)
+	}
+}
+
+func TestProjectResolverSymlinkAndAlias(t *testing.T) {
+	dir := t.TempDir()
+	real := filepath.Join(dir, "real", "proj")
+	if err := os.MkdirAll(real, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(filepath.Join(dir, "real"), link); err != nil {
+		t.Skip("symlinks unavailable")
+	}
+	cfg := filepath.Join(dir, "projects.json")
+	old := filepath.Join(dir, "gone", "old-name")
+	body := fmt.Sprintf(`{"Nice":[%q,%q]}`, filepath.Join(dir, "real", "other"), old)
+	if err := os.WriteFile(cfg, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r, err := stats.NewProjectResolver(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := r.Resolve([]string{filepath.Join(link, "proj")})
+	b := r.Resolve([]string{real})
+	if len(a) != 1 || len(b) != 1 || a[0] != b[0] {
+		t.Errorf("symlink should collapse: %v %v", a, b)
+	}
+	c := r.Resolve([]string{old})
+	d := r.Resolve([]string{filepath.Join(link, "other")})
+	if len(c) != 1 || c[0] != "Nice" || len(d) != 1 || d[0] != "Nice" {
+		t.Errorf("alias should merge renamed folders: %v %v", c, d)
 	}
 }

@@ -9,7 +9,9 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -26,13 +28,25 @@ func main() {
 	antigravityDir := flag.String("antigravity-dir", defaults.AntigravityDir, "diretório de dados do Antigravity")
 	cliDir := flag.String("cli-dir", defaults.CLIDir, "diretório de dados do Antigravity CLI")
 	pricingPath := flag.String("pricing", "", "arquivo JSON opcional com preços por 1M tokens")
+	projectsPath := flag.String("projects", "", "arquivo JSON opcional que agrupa pastas em projetos: {\"nome\": [\"/caminho/a\", \"/caminho/antigo\"]}")
 	summaryOnly := flag.Bool("summary", false, "imprime o resumo agregado em JSON e encerra")
 	flag.Parse()
+
+	if *projectsPath == "" {
+		// Fall back to the per-user projects file when present.
+		if dir, err := os.UserConfigDir(); err == nil {
+			p := filepath.Join(dir, "antigravity-stats", "projects.json")
+			if _, err := os.Stat(p); err == nil {
+				*projectsPath = p
+			}
+		}
+	}
 
 	cfg := stats.Config{
 		AntigravityDir: *antigravityDir,
 		CLIDir:         *cliDir,
 		PricingPath:    *pricingPath,
+		ProjectsPath:   *projectsPath,
 	}
 
 	if *summaryOnly {

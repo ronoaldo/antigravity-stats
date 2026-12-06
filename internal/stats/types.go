@@ -25,6 +25,7 @@ type Config struct {
 	AntigravityDir string
 	CLIDir         string
 	PricingPath    string
+	ProjectsPath   string // optional JSON file merging folders into named projects
 }
 
 // Session holds parsed metrics and metadata for a single conversation.
@@ -34,6 +35,7 @@ type Session struct {
 	Title                string         `json:"title"`
 	ProjectID            string         `json:"project_id,omitempty"`
 	Workspaces           []string       `json:"workspaces,omitempty"`
+	Projects             []string       `json:"projects,omitempty"` // symlink-resolved/aliased project keys
 	AgentName            string         `json:"agent_name,omitempty"`
 	ParentConversationID string         `json:"parent_conversation_id,omitempty"`
 	ParentTitle          string         `json:"parent_title,omitempty"`
@@ -68,6 +70,21 @@ type Session struct {
 	TotalWallSeconds     float64        `json:"total_wall_seconds"`
 	ParseErrors          int            `json:"parse_errors"`
 	TranscriptPath       string         `json:"transcript_path,omitempty"`
+	// Usage lists per-event token/cost records so date filters and the daily
+	// timeline can attribute usage to the day it actually happened.
+	Usage []UsageEvent `json:"-"`
+}
+
+// UsageEvent is the token usage and estimated cost of one model call.
+type UsageEvent struct {
+	At               time.Time
+	InputTokens      int64
+	CacheReadTokens  int64
+	OutputTokens     int64
+	InputCostUSD     float64
+	CacheReadCostUSD float64
+	OutputCostUSD    float64
+	CacheSavedUSD    float64
 }
 
 // Filter defines query parameters for narrowing down sessions.
@@ -78,6 +95,7 @@ type Filter struct {
 	To            *time.Time    `json:"to"`             // inclusive end date
 	SubagentMode  SubagentMode  `json:"subagent_mode"`  // "all", "exclude", "only"
 	TelemetryMode TelemetryMode `json:"telemetry_mode"` // "tokens", "partial", "all"
+	Projects      []string      `json:"projects"`       // project keys; "none" selects sessions without a workspace
 	Search        string        `json:"search"`         // substring match on title, id, workspace
 	OnlyWithData  bool          `json:"only_with_data"`
 }
@@ -121,13 +139,13 @@ type Summary struct {
 
 // GroupMetrics represents aggregated metrics for one app or model bucket.
 type GroupMetrics struct {
-	Key                  string  `json:"key"`
-	Sessions             int     `json:"sessions"`
-	SessionsWithTokens   int     `json:"sessions_with_tokens"`
-	AvgUserTurns         float64 `json:"avg_user_turns"`
-	AvgModelTurns        float64 `json:"avg_model_turns"`
-	AvgToolCalls         float64 `json:"avg_tool_calls"`
-	AvgTokens            float64 `json:"avg_tokens"`
+	Key                    string  `json:"key"`
+	Sessions               int     `json:"sessions"`
+	SessionsWithTokens     int     `json:"sessions_with_tokens"`
+	AvgUserTurns           float64 `json:"avg_user_turns"`
+	AvgModelTurns          float64 `json:"avg_model_turns"`
+	AvgToolCalls           float64 `json:"avg_tool_calls"`
+	AvgTokens              float64 `json:"avg_tokens"`
 	TotalTokens            int64   `json:"total_tokens"`
 	TotalCostUSD           float64 `json:"total_cost_usd"`
 	AvgCostUSD             float64 `json:"avg_cost_usd"`
@@ -155,8 +173,9 @@ type DayBucket struct {
 
 // Facets lists available filter values across the loaded dataset.
 type Facets struct {
-	Apps   []string `json:"apps"`
-	Models []string `json:"models"`
+	Apps     []string       `json:"apps"`
+	Models   []string       `json:"models"`
+	Projects []ProjectFacet `json:"projects"`
 }
 
 // SubtreeTotals aggregates metrics for a parent session combined with all its descendant subagents.

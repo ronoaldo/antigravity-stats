@@ -143,6 +143,28 @@
       </div>
     </section>
 
+    <section id="projects-panel" class="card projects-panel">
+      <div class="panel-header">
+        <div class="projects-title">
+          <h2 data-i18n="panel_projects">Projetos</h2>
+          <p id="projects-summary" class="projects-summary"></p>
+        </div>
+        <div class="projects-toolbar">
+          <input id="projects-search" type="search" class="projects-search" data-i18n-placeholder="projects_search" placeholder="Buscar projeto..." />
+          <div class="metric-tabs" id="projects-sort-tabs">
+            <button type="button" class="tab active" data-sort="cost" data-i18n="proj_sort_cost">Custo</button>
+            <button type="button" class="tab" data-sort="tokens" data-i18n="tab_tokens">Tokens</button>
+            <button type="button" class="tab" data-sort="sessions" data-i18n="tab_sessions">Sessões</button>
+            <button type="button" class="tab" data-sort="name" data-i18n="proj_sort_name">Nome</button>
+          </div>
+          <button id="projects-select-visible" type="button" class="btn-chip" data-i18n="projects_select_visible">Selecionar visíveis</button>
+          <button id="projects-clear" type="button" class="btn-chip" data-i18n="projects_clear" disabled>Limpar</button>
+        </div>
+      </div>
+      <div id="projects-list" class="project-grid"></div>
+      <button id="projects-more" type="button" class="btn-chip projects-more hidden"></button>
+    </section>
+
     <section id="kpi-grid" class="kpi-grid"></section>
 
     <section id="analytics" class="panels-grid">

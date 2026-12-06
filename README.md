@@ -46,7 +46,19 @@ go run .
 | `-antigravity-dir` | `~/.gemini/antigravity` | Antigravity data directory |
 | `-cli-dir` | `~/.gemini/antigravity-cli` | Antigravity CLI data directory |
 | `-pricing` | `""` | Optional JSON file overriding model rates per 1M tokens |
+| `-projects` | `""` | Optional JSON file grouping folders into named projects (e.g. renamed/moved folders). Defaults to `<user config dir>/antigravity-stats/projects.json` when it exists |
 | `-summary` | `false` | Print aggregated summary JSON (telemetry-complete sessions) and exit |
+
+### Projects (`-projects`)
+
+Sessions are grouped by working folder. Symlinked paths are merged automatically.
+To also merge renamed or moved folders, pass a JSON file mapping a project name to its folders:
+
+```json
+{
+  "driveway": ["/home/me/workspace/driveway", "/home/me/workspace/old-driveway-name"]
+}
+```
 
 ### Custom Pricing Override (`-pricing`)
 

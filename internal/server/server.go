@@ -171,6 +171,7 @@ func parseFilter(r *http.Request) (stats.Filter, error) {
 	f := stats.Filter{
 		App:          q.Get("app"),
 		Model:        q.Get("model"),
+		Projects:     q["project"],
 		Search:       q.Get("search"),
 		OnlyWithData: q.Get("only_with_data") == "1" || q.Get("only_with_data") == "true",
 	}

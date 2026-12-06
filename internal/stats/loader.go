@@ -86,9 +86,12 @@ type Dataset struct {
 	Sessions []Session
 	Warnings []string
 	Pricing  PricingTable
+	// ProjectPaths maps a project key to its friendliest display path.
+	ProjectPaths map[string]string
 }
 
 type tokenUsage struct {
+	At        time.Time
 	Model     string
 	InputTok  int64
 	CacheTok  int64
@@ -233,8 +236,13 @@ func Load(cfg Config) (Dataset, error) {
 
 	linkHierarchy(sessions, discoveredChildren)
 
+	resolver, err := NewProjectResolver(cfg.ProjectsPath)
+	if err != nil {
+		warnings = append(warnings, fmt.Sprintf("falha ao ler projetos %s (ignorando aliases): %v", cfg.ProjectsPath, err))
+	}
 	out := make([]Session, 0, len(sessions))
 	for _, s := range sessions {
+		s.Projects = resolver.Resolve(s.Workspaces)
 		if s.Title == "" {
 			s.Title = s.ID
 		}
@@ -250,7 +258,7 @@ func Load(cfg Config) (Dataset, error) {
 		return out[i].ID < out[j].ID
 	})
 
-	return Dataset{Sessions: out, Warnings: warnings, Pricing: pricing}, nil
+	return Dataset{Sessions: out, Warnings: warnings, Pricing: pricing, ProjectPaths: resolver.DisplayPaths()}, nil
 }
 
 func getOrCreateSession(m map[string]*Session, id, app string) *Session {
@@ -662,6 +670,7 @@ func parseTranscriptInto(path string, s *Session) ([]string, []tokenUsage, error
 				model = activeModel
 			}
 			usages = append(usages, tokenUsage{
+				At:        ev.CreatedAt,
 				Model:     model,
 				InputTok:  ev.InputTok,
 				CacheTok:  ev.CacheTok,
@@ -701,10 +710,18 @@ func applySessionCosts(s *Session, usages []tokenUsage, pricing PricingTable) {
 		if m == "" {
 			m = s.PrimaryModel
 		}
-		cb, ok := pricing.Calculate(m, u.InputTok, u.CacheTok, u.OutputTok)
+		cb, ok := pricing.CalculateAt(m, u.At, u.InputTok, u.CacheTok, u.OutputTok)
 		if !ok {
 			continue
 		}
+		at := u.At
+		if at.IsZero() {
+			at = sessionReferenceTime(*s)
+		}
+		s.Usage = append(s.Usage, UsageEvent{
+			At: at, InputTokens: u.InputTok, CacheReadTokens: u.CacheTok, OutputTokens: u.OutputTok,
+			InputCostUSD: cb.InputUSD, CacheReadCostUSD: cb.CacheReadUSD, OutputCostUSD: cb.OutputUSD, CacheSavedUSD: cb.CacheSavedUSD,
+		})
 		s.InputCostUSD += cb.InputUSD
 		s.CacheReadCostUSD += cb.CacheReadUSD
 		s.OutputCostUSD += cb.OutputUSD
@@ -969,7 +986,7 @@ func buildTurnDetails(events []parsedEvent, fallbackModel string, pricing Pricin
 			if model == "" {
 				model = activeModel
 			}
-			if cb, ok := pricing.Calculate(model, ev.InputTok, ev.CacheTok, ev.OutputTok); ok {
+			if cb, ok := pricing.CalculateAt(model, ev.CreatedAt, ev.InputTok, ev.CacheTok, ev.OutputTok); ok {
 				current.EstimatedCostUSD += cb.TotalUSD
 			}
 		}

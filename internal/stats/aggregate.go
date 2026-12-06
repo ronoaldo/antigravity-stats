@@ -10,6 +10,11 @@ import (
 // BuildResponse filters the dataset, aggregates summary metrics, and produces facets.
 func BuildResponse(ds Dataset, f Filter) Response {
 	facets := collectFacets(ds.Sessions)
+	// Project facets reflect every filter except the project selection itself,
+	// so the list stays stable while the user toggles projects.
+	noProject := f
+	noProject.Projects = nil
+	facets.Projects = collectProjectFacets(FilterSessions(ds.Sessions, noProject), ds.ProjectPaths)
 	filtered := FilterSessions(ds.Sessions, f)
 	summary := Summarize(filtered)
 	emptyCount := 0
@@ -39,6 +44,12 @@ func FilterSessions(sessions []Session, f Filter) []Session {
 	app := strings.TrimSpace(f.App)
 	model := strings.TrimSpace(f.Model)
 	search := strings.ToLower(strings.TrimSpace(f.Search))
+	projectSet := make(map[string]struct{}, len(f.Projects))
+	for _, p := range f.Projects {
+		if p = strings.TrimSpace(p); p != "" {
+			projectSet[p] = struct{}{}
+		}
+	}
 	subMode := f.SubagentMode
 	if subMode == "" {
 		subMode = SubagentAll
@@ -46,6 +57,14 @@ func FilterSessions(sessions []Session, f Filter) []Session {
 
 	out := make([]Session, 0, len(sessions))
 	for _, s := range sessions {
+		clipped := false
+		if len(s.Usage) > 0 && (f.From != nil || f.To != nil) {
+			var ok bool
+			if s, ok = clipToWindow(s, f.From, f.To); !ok {
+				continue
+			}
+			clipped = true
+		}
 		switch f.TelemetryMode {
 		case TelemetryTokens:
 			if !s.HasTokenTelemetry {
@@ -71,6 +90,9 @@ func FilterSessions(sessions []Session, f Filter) []Session {
 				continue
 			}
 		}
+		if len(projectSet) > 0 && !matchesProjects(s, projectSet) {
+			continue
+		}
 		switch subMode {
 		case SubagentExclude:
 			if s.IsSubagent {
@@ -81,7 +103,7 @@ func FilterSessions(sessions []Session, f Filter) []Session {
 				continue
 			}
 		}
-		if f.From != nil || f.To != nil {
+		if !clipped && (f.From != nil || f.To != nil) {
 			ref := sessionReferenceTime(s)
 			if ref.IsZero() {
 				continue
@@ -257,8 +279,20 @@ func Summarize(sessions []Session) Summary {
 			b.UserTurns += s.UserTurns
 			b.ModelTurns += s.ModelTurns
 			b.ToolCalls += s.ToolCalls
-			b.TotalTokens += s.TotalTokens
+			if len(s.Usage) == 0 {
+				b.TotalTokens += s.TotalTokens
+			}
 			b.ActiveWallSeconds += s.ActiveWallSeconds
+		}
+		// Tokens are attributed to the local day of each model call.
+		for _, u := range s.Usage {
+			day := u.At.Local().Format("2006-01-02")
+			b, ok := dayAcc[day]
+			if !ok {
+				b = &DayBucket{Date: day}
+				dayAcc[day] = b
+			}
+			b.TotalTokens += u.InputTokens + u.CacheReadTokens + u.OutputTokens
 		}
 	}
 
@@ -341,4 +375,18 @@ func Summarize(sessions []Session) Summary {
 	})
 
 	return sum
+}
+
+// matchesProjects reports whether s belongs to any selected project key.
+func matchesProjects(s Session, set map[string]struct{}) bool {
+	if len(s.Projects) == 0 {
+		_, ok := set[ProjectNone]
+		return ok
+	}
+	for _, p := range s.Projects {
+		if _, ok := set[p]; ok {
+			return true
+		}
+	}
+	return false
 }
