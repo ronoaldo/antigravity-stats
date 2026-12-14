@@ -1248,6 +1248,12 @@ th.sortable.sort-active {
   color: var(--ok);
 }
 
+.badge-sdk {
+  border-color: var(--secondary-bg);
+  background: var(--secondary-bg);
+  color: var(--secondary-fg);
+}
+
 .badge-sub {
   border-color: var(--warn-border);
   background: var(--warn-bg);

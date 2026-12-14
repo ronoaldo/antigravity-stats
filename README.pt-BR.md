@@ -2,7 +2,7 @@
 
 > **[🇺🇸 Read in English](README.md)**
 
-Dashboard local de observabilidade e ferramenta CLI de resumo para sessões do **Antigravity** e **Antigravity CLI**. Construído exclusivamente com a biblioteca padrão do Go e sem dependências externas de runtime em JavaScript.
+Dashboard local de observabilidade e ferramenta CLI de resumo para sessões do **Antigravity**, **Antigravity CLI** e **Antigravity SDK**. Construído exclusivamente com a biblioteca padrão do Go e sem dependências externas de runtime em JavaScript.
 
 ## Funcionalidades
 
@@ -13,7 +13,7 @@ Dashboard local de observabilidade e ferramenta CLI de resumo para sessões do *
 - **Dashboard web interativo**:
   - **Design System duplo `ronoaldo.com` (Stitch)**: Alternância instantânea entre **Clean & Comfy** (claro) e **Cyber Cloud** (escuro).
   - **Interface bilíngue**: Alternância imediata entre **Português (`PT`)** e **Inglês (`EN`)**.
-  - **Filtros e ordenação**: Filtre por origem (`antigravity`, `antigravity-cli`), modelo, visibilidade de subagentes, cobertura de telemetria (`tokens`, `partial`, `all`), períodos pré-definidos e busca textual.
+  - **Filtros e ordenação**: Filtre por origem (`antigravity`, `antigravity-cli`, `antigravity-sdk`), modelo, visibilidade de subagentes, cobertura de telemetria (`tokens`, `partial`, `all`), períodos pré-definidos e busca textual.
   - **Modal de detalhes da sessão**: Detalhamento turno a turno, navegação entre sessão pai/filhas e ferramentas utilizadas.
 - **Exportações**: Baixe os dados filtrados em **CSV** (UTF-8 com BOM), **JSON** ou relatório **HTML** plano e limpo.
 
@@ -45,6 +45,7 @@ go run .
 | `-addr` | `127.0.0.1:8787` | Endereço HTTP do servidor local |
 | `-antigravity-dir` | `~/.gemini/antigravity` | Diretório de dados do Antigravity |
 | `-cli-dir` | `~/.gemini/antigravity-cli` | Diretório de dados do Antigravity CLI |
+| `-sdk-dir` | `~/.gemini/antigravity-sdk` | Diretório `app_data_dir` do Antigravity SDK (aceita múltiplos caminhos separados por `:` no Linux/macOS); sessões do SDK gravadas no padrão `~/.gemini/antigravity/brain` também são classificadas automaticamente como `antigravity-sdk` |
 | `-pricing` | `""` | Arquivo JSON opcional com preços por 1M de tokens |
 | `-projects` | `""` | Arquivo JSON opcional que agrupa pastas em projetos nomeados (ex.: pastas renomeadas/movidas). Usa `<user config dir>/antigravity-stats/projects.json` por padrão quando existir |
 | `-summary` | `false` | Imprime o resumo agregado em JSON (sessões com telemetria completa) e encerra |

@@ -1027,6 +1027,12 @@
     return rows;
   }
 
+  function appBadgeClass(app) {
+    if (app === 'antigravity-cli') return 'badge-cli';
+    if (app === 'antigravity-sdk') return 'badge-sdk';
+    return 'badge-app';
+  }
+
   function renderSessionRow(row) {
     const s = row.session;
     const depth = Math.min(row.depth, 3);
@@ -1035,7 +1041,7 @@
     const isExpanded = state.expanded.has(key);
     const useRollup = state.viewMode === 'tree' && s.subtree && s.descendant_count > 0;
 
-    const appBadge = s.app === 'antigravity-cli' ? 'badge-cli' : 'badge-app';
+    const appBadge = appBadgeClass(s.app);
     let typeHtml = '';
     if (s.is_subagent) {
       const agent = s.agent_name ? ` (${escapeHtml(s.agent_name)})` : '';
@@ -1182,7 +1188,7 @@
 
   function renderSessionModal(detail) {
     const s = detail.session;
-    const appBadge = s.app === 'antigravity-cli' ? 'badge-cli' : 'badge-app';
+    const appBadge = appBadgeClass(s.app);
     const badges = [`<span class="badge ${appBadge}">${escapeHtml(s.app)}</span>`];
     if (s.is_subagent) {
       badges.push(`<span class="badge badge-sub">${escapeHtml(tr('badge_subagent'))}${s.agent_name ? ` (${escapeHtml(s.agent_name)})` : ''}</span>`);
@@ -1557,6 +1563,13 @@
     searchTimer = setTimeout(fetchStats, 200);
   });
 
+  function toLocalISODate(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
   document.querySelectorAll('.btn-chip[data-days]').forEach((btn) => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.btn-chip[data-days]').forEach((b) => b.classList.remove('active'));
@@ -1567,10 +1580,9 @@
         el.to.value = '';
       } else {
         const end = new Date();
-        const start = new Date();
-        start.setDate(end.getDate() - Number(days));
-        el.from.value = start.toISOString().slice(0, 10);
-        el.to.value = end.toISOString().slice(0, 10);
+        const start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - Number(days));
+        el.from.value = toLocalISODate(start);
+        el.to.value = toLocalISODate(end);
       }
       fetchStats();
     });

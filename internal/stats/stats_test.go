@@ -609,3 +609,74 @@ func TestProjectResolverSymlinkAndAlias(t *testing.T) {
 		t.Errorf("alias should merge renamed folders: %v %v", c, d)
 	}
 }
+
+func TestSDKSessionClassificationAndDir(t *testing.T) {
+	tmp := t.TempDir()
+	agDir := filepath.Join(tmp, "antigravity")
+	sdkDir1 := filepath.Join(tmp, "antigravity-sdk")
+	sdkDir2 := filepath.Join(tmp, "custom-sdk-agent")
+
+	writeTranscript := func(rootDir, id, model string, tokens int64) {
+		t.Helper()
+		logsDir := filepath.Join(rootDir, "brain", id, ".system_generated", "logs")
+		if err := os.MkdirAll(logsDir, 0o755); err != nil {
+			t.Fatalf("mkdir: %v", err)
+		}
+		lines := fmt.Sprintf(
+			"{\"step_index\":0,\"source\":\"USER_EXPLICIT\",\"type\":\"USER_INPUT\",\"created_at\":\"2026-12-10T10:00:00Z\",\"content\":\"hi\"}\n"+
+				"{\"step_index\":1,\"source\":\"MODEL\",\"type\":\"PLANNER_RESPONSE\",\"created_at\":\"2026-12-10T10:00:05Z\",\"model\":%q,\"input_tokens\":%d,\"output_tokens\":10}\n",
+			model, tokens,
+		)
+		if err := os.WriteFile(filepath.Join(logsDir, "transcript.jsonl"), []byte(lines), 0o644); err != nil {
+			t.Fatalf("write transcript: %v", err)
+		}
+	}
+
+	// Standard Antigravity IDE UUID session inside antigravity/brain.
+	const ideID = "425872dc-5583-4de4-a8ee-f76c785b14fb"
+	// SDK session written to default ~/.gemini/antigravity/brain with a 32-char hex ID (not in DB).
+	const defaultSDKID = "43be657b795be3c73ac1ba7793be3d1b"
+	// SDK sessions written to explicit app_data_dir paths passed via -sdk-dir.
+	const customSDKID1 = "sdk-session-1"
+	const customSDKID2 = "sdk-session-2"
+
+	writeTranscript(agDir, ideID, "gemini-4-neon-medium", 1000)
+	writeTranscript(agDir, defaultSDKID, "google/gemma-4-26B-A4B", 500)
+	writeTranscript(sdkDir1, customSDKID1, "google/gemma-4-26B-A4B", 200)
+	writeTranscript(sdkDir2, customSDKID2, "gemini-3.8-flash", 300)
+
+	ds, err := stats.Load(stats.Config{
+		AntigravityDir: agDir,
+		SDKDir:         sdkDir1 + string(os.PathListSeparator) + sdkDir2,
+	})
+	if err != nil {
+		t.Fatalf("Load failed: %v", err)
+	}
+
+	byID := make(map[string]stats.Session, len(ds.Sessions))
+	for _, s := range ds.Sessions {
+		byID[s.ID] = s
+	}
+
+	if got := byID[ideID].App; got != "antigravity" {
+		t.Errorf("expected IDE session %s to have app antigravity, got %q", ideID, got)
+	}
+	for _, id := range []string{defaultSDKID, customSDKID1, customSDKID2} {
+		if got := byID[id].App; got != "antigravity-sdk" {
+			t.Errorf("expected SDK session %s to have app antigravity-sdk, got %q", id, got)
+		}
+	}
+
+	sdkOnly := stats.BuildResponse(ds, stats.Filter{App: "antigravity-sdk", TelemetryMode: stats.TelemetryTokens})
+	if sdkOnly.Summary.TotalSessions != 3 {
+		t.Fatalf("expected 3 antigravity-sdk sessions, got %d", sdkOnly.Summary.TotalSessions)
+	}
+	if sdkOnly.Summary.TotalInputTokens != 1000 {
+		t.Errorf("expected 1000 SDK input tokens, got %d", sdkOnly.Summary.TotalInputTokens)
+	}
+
+	agOnly := stats.BuildResponse(ds, stats.Filter{App: "antigravity", TelemetryMode: stats.TelemetryTokens})
+	if agOnly.Summary.TotalSessions != 1 || agOnly.Sessions[0].ID != ideID {
+		t.Fatalf("expected only IDE session in antigravity filter, got %+v", agOnly.Sessions)
+	}
+}

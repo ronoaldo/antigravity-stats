@@ -20,10 +20,11 @@ const (
 	TelemetryAll     TelemetryMode = "all"
 )
 
-// Config configures where local Antigravity and Antigravity CLI data live.
+// Config configures where local Antigravity, Antigravity CLI, and Antigravity SDK data live.
 type Config struct {
 	AntigravityDir string
 	CLIDir         string
+	SDKDir         string // optional path (or OS list-separated paths) for SDK app_data_dir
 	PricingPath    string
 	ProjectsPath   string // optional JSON file merging folders into named projects
 }
@@ -89,7 +90,7 @@ type UsageEvent struct {
 
 // Filter defines query parameters for narrowing down sessions.
 type Filter struct {
-	App           string        `json:"app"`            // "", "all", "antigravity", "antigravity-cli"
+	App           string        `json:"app"`            // "", "all", "antigravity", "antigravity-cli", "antigravity-sdk"
 	Model         string        `json:"model"`          // "", "all", or exact model name
 	From          *time.Time    `json:"from"`           // inclusive start date
 	To            *time.Time    `json:"to"`             // inclusive end date

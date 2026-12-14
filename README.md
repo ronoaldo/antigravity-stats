@@ -2,7 +2,7 @@
 
 > **[🇧🇷 Leia em Português (pt-BR)](README.pt-BR.md)**
 
-Local observability dashboard and CLI summary tool for **Antigravity** and **Antigravity CLI** sessions. Built purely with the Go standard library and zero external runtime JavaScript dependencies.
+Local observability dashboard and CLI summary tool for **Antigravity**, **Antigravity CLI**, and **Antigravity SDK** sessions. Built purely with the Go standard library and zero external runtime JavaScript dependencies.
 
 ## Features
 
@@ -13,7 +13,7 @@ Local observability dashboard and CLI summary tool for **Antigravity** and **Ant
 - **Interactive web dashboard**:
   - **Dual `ronoaldo.com` Stitch Design System**: Switch seamlessly between **Clean & Comfy** (light) and **Cyber Cloud** (dark).
   - **Bilingual UI**: Instant switch between **English (`EN`)** and **Português (`PT`)**.
-  - **Filtering & sorting**: Filter by origin (`antigravity`, `antigravity-cli`), model, subagent visibility, telemetry completeness (`tokens`, `partial`, `all`), date range presets, and text search.
+  - **Filtering & sorting**: Filter by origin (`antigravity`, `antigravity-cli`, `antigravity-sdk`), model, subagent visibility, telemetry completeness (`tokens`, `partial`, `all`), date range presets, and text search.
   - **Session detail modal**: Turn-by-turn breakdown, parent/child navigation, and tool usage pills.
 - **Exports**: Download filtered datasets as **CSV** (UTF-8 BOM), **JSON**, or a clean flat **HTML** report.
 
@@ -45,6 +45,7 @@ go run .
 | `-addr` | `127.0.0.1:8787` | Local HTTP server listen address |
 | `-antigravity-dir` | `~/.gemini/antigravity` | Antigravity data directory |
 | `-cli-dir` | `~/.gemini/antigravity-cli` | Antigravity CLI data directory |
+| `-sdk-dir` | `~/.gemini/antigravity-sdk` | Antigravity SDK `app_data_dir` directory (supports multiple paths separated by `:` on Linux/macOS); SDK sessions written to the default `~/.gemini/antigravity/brain` are also auto-classified as `antigravity-sdk` |
 | `-pricing` | `""` | Optional JSON file overriding model rates per 1M tokens |
 | `-projects` | `""` | Optional JSON file grouping folders into named projects (e.g. renamed/moved folders). Defaults to `<user config dir>/antigravity-stats/projects.json` when it exists |
 | `-summary` | `false` | Print aggregated summary JSON (telemetry-complete sessions) and exit |

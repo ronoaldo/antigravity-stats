@@ -13,7 +13,7 @@
       theme_dark_title: 'Cyber Cloud (Escuro)',
       btn_refresh: 'Atualizar dados',
       btn_refreshing: 'Atualizando...',
-      hero_eyebrow: 'Antigravity & Antigravity CLI',
+      hero_eyebrow: 'Antigravity · CLI · SDK',
       hero_title: 'Observabilidade de Sessões',
       loading_sessions: 'Carregando sessões locais...',
       load_error: 'Erro ao carregar dados ({status})',
@@ -63,6 +63,7 @@
       opt_tel_partial: 'Incluir parciais (sem tokens)',
       opt_tel_all: 'Tudo (inclui vazias)',
       search_placeholder: 'Título, ID ou workspace...',
+      preset_today: 'Hoje',
       preset_7d: '7 dias',
       preset_30d: '30 dias',
       preset_90d: '90 dias',
@@ -204,7 +205,7 @@
       modal_col_calls: 'Chamadas',
       modal_col_active_dur: 'Tempo Ativo',
 
-      footer_desc: 'Telemetria local para Antigravity & Antigravity CLI',
+      footer_desc: 'Telemetria local para Antigravity, CLI & SDK',
       footer_theme: 'Design System: Clean & Comfy / Cyber Cloud',
     },
     en: {
@@ -220,7 +221,7 @@
       theme_dark_title: 'Cyber Cloud (Dark)',
       btn_refresh: 'Refresh data',
       btn_refreshing: 'Refreshing...',
-      hero_eyebrow: 'Antigravity & Antigravity CLI',
+      hero_eyebrow: 'Antigravity · CLI · SDK',
       hero_title: 'Session Observability',
       loading_sessions: 'Loading local sessions...',
       load_error: 'Error loading data ({status})',
@@ -270,6 +271,7 @@
       opt_tel_partial: 'Include partial (no tokens)',
       opt_tel_all: 'All (including empty)',
       search_placeholder: 'Title, ID or workspace...',
+      preset_today: 'Today',
       preset_7d: '7 days',
       preset_30d: '30 days',
       preset_90d: '90 days',
@@ -411,7 +413,7 @@
       modal_col_calls: 'Calls',
       modal_col_active_dur: 'Active Time',
 
-      footer_desc: 'Local telemetry for Antigravity & Antigravity CLI',
+      footer_desc: 'Local telemetry for Antigravity, CLI & SDK',
       footer_theme: 'Design System: Clean & Comfy / Cyber Cloud',
     },
   };

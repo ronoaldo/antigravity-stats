@@ -27,6 +27,7 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:8787", "endereço HTTP do servidor local")
 	antigravityDir := flag.String("antigravity-dir", defaults.AntigravityDir, "diretório de dados do Antigravity")
 	cliDir := flag.String("cli-dir", defaults.CLIDir, "diretório de dados do Antigravity CLI")
+	sdkDir := flag.String("sdk-dir", defaults.SDKDir, "diretório de dados do Antigravity SDK (app_data_dir; múltiplos separados por ':' no Linux/macOS)")
 	pricingPath := flag.String("pricing", "", "arquivo JSON opcional com preços por 1M tokens")
 	projectsPath := flag.String("projects", "", "arquivo JSON opcional que agrupa pastas em projetos: {\"nome\": [\"/caminho/a\", \"/caminho/antigo\"]}")
 	summaryOnly := flag.Bool("summary", false, "imprime o resumo agregado em JSON e encerra")
@@ -45,6 +46,7 @@ func main() {
 	cfg := stats.Config{
 		AntigravityDir: *antigravityDir,
 		CLIDir:         *cliDir,
+		SDKDir:         *sdkDir,
 		PricingPath:    *pricingPath,
 		ProjectsPath:   *projectsPath,
 	}

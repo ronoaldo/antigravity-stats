@@ -28,6 +28,7 @@ func DefaultConfig() Config {
 	return Config{
 		AntigravityDir: filepath.Join(home, ".gemini", "antigravity"),
 		CLIDir:         filepath.Join(home, ".gemini", "antigravity-cli"),
+		SDKDir:         filepath.Join(home, ".gemini", "antigravity-sdk"),
 	}
 }
 
@@ -118,6 +119,16 @@ func Load(cfg Config) (Dataset, error) {
 		{app: "antigravity", dir: cfg.AntigravityDir},
 		{app: "antigravity-cli", dir: cfg.CLIDir},
 	}
+	for _, dir := range filepath.SplitList(cfg.SDKDir) {
+		if dir = strings.TrimSpace(dir); dir != "" {
+			roots = append(roots, struct {
+				app string
+				dir string
+			}{app: "antigravity-sdk", dir: dir})
+		}
+	}
+
+	seenInSummaryDB := make(map[string]bool)
 
 	// 1. Load metadata from conversation_summaries.db where available.
 	for _, r := range roots {
@@ -137,6 +148,7 @@ func Load(cfg Config) (Dataset, error) {
 			if row.ConversationID == "" {
 				continue
 			}
+			seenInSummaryDB[row.ConversationID] = true
 			app := normalizeApp(row.AppDataDir, r.app)
 			s, exists := sessions[row.ConversationID]
 			if !exists {
@@ -199,13 +211,19 @@ func Load(cfg Config) (Dataset, error) {
 					continue
 				}
 				tPath := findTranscriptPath(filepath.Join(brainDir, id))
-				s := getOrCreateSession(sessions, id, r.app)
+				app := r.app
+				// The Google Antigravity SDK defaults app_data_dir to ~/.gemini/antigravity,
+				// writing transcripts under 32-char hex IDs without entries in conversation_summaries.db.
+				if app == "antigravity" && !seenInSummaryDB[id] && isHex32ID(id) {
+					app = "antigravity-sdk"
+				}
+				s := getOrCreateSession(sessions, id, app)
 				if tPath == "" {
 					continue
 				}
 				// Authoritatively assign App to the root that holds the actual transcript.
 				if !s.HasTranscript {
-					s.App = r.app
+					s.App = app
 					s.TranscriptPath = tPath
 					children, usages, err := parseTranscriptInto(tPath, s)
 					if err != nil {
@@ -276,11 +294,26 @@ func getOrCreateSession(m map[string]*Session, id, app string) *Session {
 
 func explicitAppName(appDataDir string) string {
 	switch strings.TrimSpace(appDataDir) {
-	case "antigravity", "antigravity-cli":
+	case "antigravity", "antigravity-cli", "antigravity-sdk":
 		return strings.TrimSpace(appDataDir)
 	default:
 		return ""
 	}
+}
+
+// isHex32ID reports whether id is a 32-character hexadecimal string without hyphens,
+// matching the conversation ID format emitted by the Google Antigravity SDK harness.
+func isHex32ID(id string) bool {
+	if len(id) != 32 {
+		return false
+	}
+	for i := 0; i < len(id); i++ {
+		c := id[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+			return false
+		}
+	}
+	return true
 }
 
 func normalizeApp(appDataDir, fallback string) string {
