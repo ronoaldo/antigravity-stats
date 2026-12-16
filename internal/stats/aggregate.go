@@ -1,7 +1,6 @@
 package stats
 
 import (
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -41,15 +40,10 @@ func isEmptySession(s Session) bool {
 
 // FilterSessions returns sessions matching all active filter criteria.
 func FilterSessions(sessions []Session, f Filter) []Session {
-	app := strings.TrimSpace(f.App)
-	model := strings.TrimSpace(f.Model)
+	appSet := buildFilterSet(f.App, f.Apps)
+	modelSet := buildFilterSet(f.Model, f.Models)
 	search := strings.ToLower(strings.TrimSpace(f.Search))
-	projectSet := make(map[string]struct{}, len(f.Projects))
-	for _, p := range f.Projects {
-		if p = strings.TrimSpace(p); p != "" {
-			projectSet[p] = struct{}{}
-		}
-	}
+	projectSet := buildFilterSet("", f.Projects)
 	subMode := f.SubagentMode
 	if subMode == "" {
 		subMode = SubagentAll
@@ -78,17 +72,13 @@ func FilterSessions(sessions []Session, f Filter) []Session {
 		if f.OnlyWithData && !s.HasTranscript {
 			continue
 		}
-		if app != "" && app != "all" && s.App != app {
-			continue
-		}
-		if model != "" && model != "all" {
-			if model == "unknown" {
-				if len(s.Models) > 0 {
-					continue
-				}
-			} else if !slices.Contains(s.Models, model) {
+		if len(appSet) > 0 {
+			if _, ok := appSet[s.App]; !ok {
 				continue
 			}
+		}
+		if len(modelSet) > 0 && !matchesModels(s, modelSet) {
+			continue
 		}
 		if len(projectSet) > 0 && !matchesProjects(s, projectSet) {
 			continue
@@ -204,7 +194,6 @@ func Summarize(sessions []Session) Summary {
 		totalTokens     int64
 		totalCostUSD   float64
 		activeWall     float64
-		totalWall      float64
 	}
 
 	appAcc := make(map[string]*groupAcc)
@@ -225,7 +214,6 @@ func Summarize(sessions []Session) Summary {
 			g.modelTurns += s.ModelTurns
 			g.toolCalls += s.ToolCalls
 			g.activeWall += s.ActiveWallSeconds
-			g.totalWall += s.TotalWallSeconds
 		}
 		if s.HasTokenTelemetry {
 			g.withTokens++
@@ -249,7 +237,6 @@ func Summarize(sessions []Session) Summary {
 			sum.TotalModelTurns += s.ModelTurns
 			sum.TotalToolCalls += s.ToolCalls
 			sum.TotalActiveWallSeconds += s.ActiveWallSeconds
-			sum.TotalWallSeconds += s.TotalWallSeconds
 			for name, count := range s.ToolBreakdown {
 				toolAcc[name] += count
 			}
@@ -312,7 +299,6 @@ func Summarize(sessions []Session) Summary {
 		sum.AvgModelTurns = float64(sum.TotalModelTurns) / n
 		sum.AvgToolCalls = float64(sum.TotalToolCalls) / n
 		sum.AvgActiveWallSeconds = sum.TotalActiveWallSeconds / n
-		sum.AvgTotalWallSeconds = sum.TotalWallSeconds / n
 	}
 	if sum.SessionsWithTokens > 0 {
 		n := float64(sum.SessionsWithTokens)
@@ -343,7 +329,6 @@ func Summarize(sessions []Session) Summary {
 				gm.AvgModelTurns = float64(g.modelTurns) / n
 				gm.AvgToolCalls = float64(g.toolCalls) / n
 				gm.AvgActiveWallSeconds = g.activeWall / n
-				gm.AvgTotalWallSeconds = g.totalWall / n
 			}
 			if g.withTokens > 0 {
 				gm.AvgTokens = float64(g.totalTokens) / float64(g.withTokens)
@@ -396,6 +381,35 @@ func matchesProjects(s Session, set map[string]struct{}) bool {
 	}
 	for _, p := range s.Projects {
 		if _, ok := set[p]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+func buildFilterSet(single string, multi []string) map[string]struct{} {
+	set := make(map[string]struct{})
+	add := func(v string) {
+		v = strings.TrimSpace(v)
+		if v == "" || v == "all" {
+			return
+		}
+		set[v] = struct{}{}
+	}
+	add(single)
+	for _, v := range multi {
+		add(v)
+	}
+	return set
+}
+
+func matchesModels(s Session, set map[string]struct{}) bool {
+	if len(s.Models) == 0 {
+		_, ok := set["unknown"]
+		return ok
+	}
+	for _, m := range s.Models {
+		if _, ok := set[m]; ok {
 			return true
 		}
 	}

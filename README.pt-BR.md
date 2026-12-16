@@ -50,15 +50,25 @@ go run .
 | `-projects` | `""` | Arquivo JSON opcional que agrupa pastas em projetos nomeados (ex.: pastas renomeadas/movidas). Usa `<user config dir>/antigravity-stats/projects.json` por padrão quando existir |
 | `-summary` | `false` | Imprime o resumo agregado em JSON (sessões com telemetria completa) e encerra |
 
-### Projetos (`-projects`)
+### Projetos (`-projects` e subcomando `projects`)
 
 As sessões são agrupadas pela pasta de trabalho. Caminhos com symlinks são mesclados automaticamente.
-Para também mesclar pastas renomeadas ou movidas, passe um arquivo JSON mapeando o nome do projeto para suas pastas:
+Para mesclar pastas renomeadas/movidas ou workspaces dinâmicos (usando expressões regulares Go com prefixo `re:`), passe um arquivo JSON mapeando o nome do projeto para suas pastas ou padrões regex:
 
 ```json
 {
-  "driveway": ["/home/me/workspace/driveway", "/home/me/workspace/old-driveway-name"]
+  "driveway": ["/home/me/workspace/driveway", "/home/me/workspace/old-driveway-name"],
+  "datalab": ["re:agy_ping_.*"]
 }
+```
+
+Você também pode gerenciar `<user config dir>/antigravity-stats/projects.json` diretamente pelo subcomando `projects`:
+
+```bash
+antigravity-stats projects test -regex "agy_ping_.*"
+antigravity-stats projects add -regex datalab "agy_ping_.*"
+antigravity-stats projects list
+antigravity-stats projects remove datalab "re:agy_ping_.*"
 ```
 
 ### Sobrescrita de Preços (`-pricing`)

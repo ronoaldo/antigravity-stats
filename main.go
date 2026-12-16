@@ -23,6 +23,9 @@ import (
 var embeddedWeb embed.FS
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "projects" {
+		os.Exit(runProjectsCLI(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	defaults := stats.DefaultConfig()
 	addr := flag.String("addr", "127.0.0.1:8787", "endereço HTTP do servidor local")
 	antigravityDir := flag.String("antigravity-dir", defaults.AntigravityDir, "diretório de dados do Antigravity")
@@ -31,6 +34,16 @@ func main() {
 	pricingPath := flag.String("pricing", "", "arquivo JSON opcional com preços por 1M tokens")
 	projectsPath := flag.String("projects", "", "arquivo JSON opcional que agrupa pastas em projetos: {\"nome\": [\"/caminho/a\", \"/caminho/antigo\"]}")
 	summaryOnly := flag.Bool("summary", false, "imprime o resumo agregado em JSON e encerra")
+	flag.Usage = func() {
+		out := flag.CommandLine.Output()
+		fmt.Fprintf(out, "Uso: %s [opções]\n", os.Args[0])
+		fmt.Fprintf(out, "     %s <subcomando> [opções]\n\n", os.Args[0])
+		fmt.Fprintln(out, "Subcomandos:")
+		fmt.Fprintln(out, "  projects    Gerencia o agrupamento de pastas/regex em projetos (list, add, remove, test)")
+		fmt.Fprintf(out, "              Execute '%s projects -h' para detalhes.\n\n", os.Args[0])
+		fmt.Fprintln(out, "Opções:")
+		flag.PrintDefaults()
+	}
 	flag.Parse()
 
 	if *projectsPath == "" {

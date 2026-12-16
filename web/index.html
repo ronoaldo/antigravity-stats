@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Antigravity Stats · ronoaldo.com</title>
+  <title>Antigravity Stats</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect x='2' y='2' width='32' height='32' rx='9' fill='%2300677f'/%3E%3Cpath d='M11 23V16M18 23V11M25 23V14' stroke='%23ffffff' stroke-width='2.6' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='25' cy='10.5' r='2.1' fill='%23ffffff'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -34,15 +34,8 @@
               <span data-i18n="live_badge">Telemetria local</span>
             </span>
           </div>
-          <span class="brand-sub" data-i18n="brand_sub">ronoaldo.com · Observabilidade de Sessões &amp; Custos</span>
         </div>
       </div>
-
-      <nav class="nav-links" aria-label="Navegação">
-        <a href="#overview" class="nav-link" data-i18n="nav_overview">Visão Geral</a>
-        <a href="#analytics" class="nav-link" data-i18n="nav_analytics">Métricas</a>
-        <a href="#sessions" class="nav-link" data-i18n="nav_sessions">Sessões</a>
-      </nav>
 
       <div class="nav-actions">
         <div class="segmented" role="group" aria-label="Idioma" id="lang-switcher">
@@ -73,142 +66,181 @@
 
   <main class="container">
     <section id="overview" class="hero-strip">
-      <div class="hero-copy">
-        <span class="eyebrow" data-i18n="hero_eyebrow">Antigravity · CLI · SDK</span>
-        <h1 data-i18n="hero_title">Observabilidade de Sessões</h1>
-        <p id="coverage-line" class="subtitle" data-i18n="loading_sessions">Carregando sessões locais...</p>
-      </div>
+      <p id="coverage-line" class="subtitle" data-i18n="loading_sessions">Carregando sessões locais...</p>
     </section>
 
     <section id="warnings-banner" class="banner hidden" role="status"></section>
 
-    <section class="filters surface-panel" aria-label="Filtros">
-      <div class="filter-grid">
-        <label class="field">
-          <span data-i18n="filter_origin">Origem</span>
-          <select id="filter-app">
-            <option value="all" data-i18n="opt_all_f">Todas</option>
-          </select>
-        </label>
+    <section class="global-search-bar surface-panel" aria-label="Buscar sessões">
+      <label class="global-search-field">
+        <span class="global-search-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="7"></circle>
+            <path d="m20 20-3.5-3.5"></path>
+          </svg>
+        </span>
+        <input id="filter-search" type="search" data-i18n-placeholder="global_search_placeholder" placeholder="Buscar sessões por título, ID ou workspace...">
+      </label>
+    </section>
 
-        <label class="field">
-          <span data-i18n="filter_model">Modelo</span>
-          <select id="filter-model">
-            <option value="all" data-i18n="opt_all_m">Todos</option>
-          </select>
-        </label>
-
-        <label class="field">
-          <span data-i18n="filter_subagents">Subagentes</span>
-          <select id="filter-subagent">
-            <option value="all" data-i18n="opt_sub_all">Todos (principais + subagentes)</option>
-            <option value="exclude" data-i18n="opt_sub_exclude">Ocultar subagentes</option>
-            <option value="only" data-i18n="opt_sub_only">Somente subagentes</option>
-          </select>
-        </label>
-
-        <label class="field">
-          <span data-i18n="filter_telemetry">Telemetria / Dados</span>
-          <select id="filter-telemetry">
-            <option value="tokens" selected data-i18n="opt_tel_tokens">Somente telemetria completa (tokens)</option>
-            <option value="partial" data-i18n="opt_tel_partial">Incluir dados parciais (sem tokens)</option>
-            <option value="all" data-i18n="opt_tel_all">Incluir tudo (inclui vazias)</option>
-          </select>
-        </label>
-
-        <label class="field">
-          <span data-i18n="filter_from">De</span>
-          <input id="filter-from" type="date">
-        </label>
-
-        <label class="field">
-          <span data-i18n="filter_to">Até</span>
-          <input id="filter-to" type="date">
-        </label>
-
-        <label class="field field-search">
-          <span data-i18n="filter_search">Buscar</span>
-          <input id="filter-search" type="search" data-i18n-placeholder="search_placeholder" placeholder="Título, ID ou workspace...">
-        </label>
+    <section id="filters-panel" class="card collapsible-panel filters-panel collapsed" aria-label="Filtros">
+      <div class="panel-head-bar">
+        <div class="panel-head-left">
+          <button id="filters-toggle" type="button" class="panel-toggle-btn" aria-expanded="false" aria-controls="filters-body">
+            <span class="panel-chevron" aria-hidden="true">▸</span>
+            <h2 data-i18n="panel_filters">Filtros</h2>
+          </button>
+          <div id="filters-badges" class="panel-badges" aria-live="polite"></div>
+        </div>
+        <div class="panel-head-right">
+          <span id="filters-summary" class="panel-summary"></span>
+          <button id="filters-clear-inline" type="button" class="btn-chip hidden" data-i18n="btn_reset_filters">Limpar filtros</button>
+          <button id="filters-expand-btn" type="button" class="btn-chip" data-i18n="filters_expand">Filtrar</button>
+        </div>
       </div>
 
-      <div class="filter-footer">
-        <div class="filter-footer-left">
-          <div class="presets">
-            <button type="button" class="btn-chip" data-days="0" data-i18n="preset_today">Hoje</button>
-            <button type="button" class="btn-chip" data-days="7" data-i18n="preset_7d">7 dias</button>
-            <button type="button" class="btn-chip" data-days="30" data-i18n="preset_30d">30 dias</button>
-            <button type="button" class="btn-chip" data-days="90" data-i18n="preset_90d">90 dias</button>
-            <button type="button" class="btn-chip active" data-days="all" data-i18n="preset_all">Tudo</button>
+      <div id="filters-body" class="panel-body">
+        <div class="filter-multi-group">
+          <div class="filter-multi-head">
+            <span class="filter-multi-label" data-i18n="filter_period">Período</span>
+            <div class="filter-period-controls">
+              <div class="presets">
+                <button type="button" class="btn-chip" data-days="0" data-i18n="preset_today">Hoje</button>
+                <button type="button" class="btn-chip" data-days="7" data-i18n="preset_7d">7 dias</button>
+                <button type="button" class="btn-chip" data-days="30" data-i18n="preset_30d">30 dias</button>
+                <button type="button" class="btn-chip" data-days="90" data-i18n="preset_90d">90 dias</button>
+                <button type="button" class="btn-chip active" data-days="all" data-i18n="preset_all">Tudo</button>
+              </div>
+              <div class="filter-date-range">
+                <label class="date-inline">
+                  <span data-i18n="filter_from">De</span>
+                  <input id="filter-from" type="date">
+                </label>
+                <span class="date-sep" aria-hidden="true">→</span>
+                <label class="date-inline">
+                  <span data-i18n="filter_to">Até</span>
+                  <input id="filter-to" type="date">
+                </label>
+              </div>
+            </div>
           </div>
-          <button id="btn-reset-filters" type="button" class="btn-chip btn-reset-filters hidden" data-i18n="btn_reset_filters">Limpar filtros</button>
         </div>
-        <span class="subtitle" data-i18n="empty_sessions_hint">Sessões vazias (0 steps e sem log) ficam ocultas por padrão</span>
+
+        <div class="filters-mid-row">
+          <div class="filter-multi-group filter-scope-group">
+            <div class="filter-multi-head">
+              <span class="filter-multi-label" data-i18n="filter_scope">Escopo &amp; Dados</span>
+            </div>
+            <div class="filter-scope-fields">
+              <label class="field">
+                <span data-i18n="filter_subagents">Subagentes</span>
+                <select id="filter-subagent">
+                  <option value="all" data-i18n="opt_sub_all">Todos (principais + subagentes)</option>
+                  <option value="exclude" data-i18n="opt_sub_exclude">Ocultar subagentes</option>
+                  <option value="only" data-i18n="opt_sub_only">Somente subagentes</option>
+                </select>
+              </label>
+
+              <label class="field">
+                <span data-i18n="filter_telemetry">Telemetria / Dados</span>
+                <select id="filter-telemetry">
+                  <option value="tokens" selected data-i18n="opt_tel_tokens">Somente telemetria completa (tokens)</option>
+                  <option value="partial" data-i18n="opt_tel_partial">Incluir dados parciais (sem tokens)</option>
+                  <option value="all" data-i18n="opt_tel_all">Incluir tudo (inclui vazias)</option>
+                </select>
+              </label>
+            </div>
+            <span class="filter-scope-hint" data-i18n="empty_sessions_hint">Sessões vazias (0 steps e sem log) ficam ocultas por padrão</span>
+          </div>
+
+          <div class="filter-multi-group">
+            <div class="filter-multi-head">
+              <span class="filter-multi-label" data-i18n="filter_origin">Origem</span>
+              <button id="filter-apps-clear" type="button" class="btn-chip btn-chip-xs hidden" data-i18n="projects_clear">Limpar</button>
+            </div>
+            <div id="filter-apps-list" class="filter-chip-list"></div>
+          </div>
+        </div>
+
+        <div class="filter-multi-group">
+          <div class="filter-multi-head">
+            <div class="filter-multi-title-wrap">
+              <span class="filter-multi-label" data-i18n="filter_model">Modelo</span>
+              <span id="filter-models-count" class="filter-count-pill"></span>
+            </div>
+            <div class="filter-multi-actions">
+              <input id="filter-models-search" type="search" class="filter-mini-search" data-i18n-placeholder="models_search" placeholder="Buscar modelo..." />
+              <button id="filter-models-clear" type="button" class="btn-chip btn-chip-xs hidden" data-i18n="projects_clear">Limpar</button>
+              <button id="btn-reset-filters" type="button" class="btn-chip btn-chip-xs btn-reset-filters hidden" data-i18n="btn_reset_filters">Limpar filtros</button>
+            </div>
+          </div>
+          <div id="filter-models-list" class="filter-chip-list"></div>
+          <button id="filter-models-more" type="button" class="btn-chip btn-chip-xs projects-more hidden"></button>
+        </div>
       </div>
     </section>
 
-    <section id="projects-panel" class="card projects-panel collapsed">
-      <div class="projects-head-bar">
-        <div class="projects-head-left">
-          <button id="projects-toggle" type="button" class="projects-toggle-btn" aria-expanded="false" aria-controls="projects-body">
-            <span class="projects-chevron" aria-hidden="true">▸</span>
+    <section id="projects-panel" class="card collapsible-panel projects-panel collapsed">
+      <div class="panel-head-bar">
+        <div class="panel-head-left">
+          <button id="projects-toggle" type="button" class="panel-toggle-btn" aria-expanded="false" aria-controls="projects-body">
+            <span class="panel-chevron" aria-hidden="true">▸</span>
             <h2 data-i18n="panel_projects">Projetos</h2>
           </button>
-          <div id="projects-badges" class="projects-badges" aria-live="polite"></div>
+          <div id="projects-badges" class="panel-badges" aria-live="polite"></div>
         </div>
-        <div class="projects-head-right">
-          <span id="projects-summary" class="projects-summary"></span>
+        <div class="panel-head-right">
+          <span id="projects-summary" class="panel-summary"></span>
           <button id="projects-clear-inline" type="button" class="btn-chip hidden" data-i18n="projects_clear">Limpar</button>
           <button id="projects-expand-btn" type="button" class="btn-chip" data-i18n="projects_expand">Filtrar projetos</button>
         </div>
       </div>
 
-      <div id="projects-body" class="projects-body">
-        <div class="projects-toolbar">
-          <input id="projects-search" type="search" class="projects-search" data-i18n-placeholder="projects_search" placeholder="Buscar projeto..." />
-          <div class="metric-tabs" id="projects-sort-tabs">
-            <button type="button" class="tab active" data-sort="cost" data-i18n="proj_sort_cost">Custo</button>
-            <button type="button" class="tab" data-sort="tokens" data-i18n="tab_tokens">Tokens</button>
-            <button type="button" class="tab" data-sort="sessions" data-i18n="tab_sessions">Sessões</button>
-            <button type="button" class="tab" data-sort="name" data-i18n="proj_sort_name">Nome</button>
+      <div id="projects-body" class="panel-body">
+        <div class="filter-multi-group">
+          <div class="filter-multi-head">
+            <div class="filter-multi-title-wrap">
+              <span class="filter-multi-label" data-i18n="panel_projects">Projetos</span>
+              <span id="projects-count" class="filter-count-pill"></span>
+            </div>
+            <div class="filter-multi-actions">
+              <input id="projects-search" type="search" class="filter-mini-search" data-i18n-placeholder="projects_search" placeholder="Filtrar projetos..." />
+              <div class="metric-tabs" id="projects-sort-tabs">
+                <button type="button" class="tab active" data-sort="cost" data-i18n="proj_sort_cost">Custo</button>
+                <button type="button" class="tab" data-sort="tokens" data-i18n="tab_tokens">Tokens</button>
+                <button type="button" class="tab" data-sort="sessions" data-i18n="tab_sessions">Sessões</button>
+                <button type="button" class="tab" data-sort="name" data-i18n="proj_sort_name">Nome</button>
+              </div>
+              <button id="projects-select-visible" type="button" class="btn-chip btn-chip-xs" data-i18n="projects_select_visible">Selecionar visíveis</button>
+              <button id="projects-clear" type="button" class="btn-chip btn-chip-xs" data-i18n="projects_clear" disabled>Limpar</button>
+            </div>
           </div>
-          <button id="projects-select-visible" type="button" class="btn-chip" data-i18n="projects_select_visible">Selecionar visíveis</button>
-          <button id="projects-clear" type="button" class="btn-chip" data-i18n="projects_clear" disabled>Limpar</button>
+          <div id="projects-list" class="project-grid"></div>
+          <button id="projects-more" type="button" class="btn-chip btn-chip-xs projects-more hidden"></button>
         </div>
-        <div id="projects-list" class="project-grid"></div>
-        <button id="projects-more" type="button" class="btn-chip projects-more hidden"></button>
       </div>
     </section>
 
     <section id="kpi-grid" class="kpi-grid"></section>
 
-    <section id="analytics" class="panels-grid">
-      <article class="card panel">
-        <div class="panel-header">
-          <h2 data-i18n="panel_timeline">Evolução diária</h2>
-          <div class="metric-tabs" id="timeline-metric-tabs">
-            <button type="button" class="tab active" data-metric="total_tokens" data-i18n="tab_tokens">Tokens</button>
-            <button type="button" class="tab" data-metric="estimated_cost_usd" data-i18n="tab_cost">Custo</button>
-            <button type="button" class="tab" data-metric="sessions" data-i18n="tab_sessions">Sessões</button>
-            <button type="button" class="tab" data-metric="active_wall_seconds" data-i18n="tab_wall">Tempo Ativo</button>
-          </div>
+    <section id="analytics" class="card panel">
+      <div class="panel-header">
+        <h2 data-i18n="panel_timeline">Evolução diária</h2>
+        <div class="metric-tabs" id="timeline-metric-tabs">
+          <button type="button" class="tab active" data-metric="total_tokens" data-i18n="tab_tokens">Tokens</button>
+          <button type="button" class="tab" data-metric="estimated_cost_usd" data-i18n="tab_cost">Custo</button>
+          <button type="button" class="tab" data-metric="sessions" data-i18n="tab_sessions">Sessões</button>
+          <button type="button" class="tab" data-metric="active_wall_seconds" data-i18n="tab_wall">Tempo Ativo</button>
         </div>
-        <div id="timeline-stats" class="chart-stats-strip"></div>
-        <div id="timeline-chart" class="chart-box"></div>
-      </article>
-
-      <article class="card panel">
-        <div class="panel-header">
-          <h2 data-i18n="panel_tools">Top Tool Calls</h2>
-        </div>
-        <div id="tools-chart" class="chart-box"></div>
-      </article>
+      </div>
+      <div id="timeline-stats" class="chart-stats-strip"></div>
+      <div id="timeline-chart" class="chart-box timeline-chart-full"></div>
     </section>
 
     <section class="panels-grid">
       <article class="card panel">
         <div class="panel-header">
-          <h2 data-i18n="panel_models_ranking">Ranking de Modelos</h2>
+          <h2 data-i18n="panel_models_ranking">Modelos</h2>
           <div class="metric-tabs" id="models-metric-tabs">
             <button type="button" class="tab active" data-metric="total_tokens" data-i18n="tab_tokens">Tokens</button>
             <button type="button" class="tab" data-metric="total_cost_usd" data-i18n="tab_cost">Custo</button>
@@ -221,19 +253,37 @@
 
       <article class="card panel">
         <div class="panel-header">
-          <h2 data-i18n="panel_by_model">Médias por Modelo</h2>
+          <h2 data-i18n="panel_tools">Ferramentas</h2>
         </div>
-        <div id="by-model-table" class="table-wrap"></div>
+        <div id="tools-chart" class="chart-box"></div>
       </article>
+    </section>
+
+    <section class="card panel">
+      <div class="panel-header">
+        <h2 data-i18n="panel_by_model">Uso detalhado por modelo</h2>
+      </div>
+      <div id="by-model-table" class="table-wrap table-wrap-models"></div>
     </section>
 
     <section id="sessions" class="card panel">
       <div class="panel-header">
         <div>
           <h2><span data-i18n="panel_sessions">Sessões</span> (<span id="session-count">0</span>)</h2>
-          <span class="subtitle" data-i18n="sessions_hint">Clique em uma sessão para abrir detalhes refinados · cabeçalhos numéricos ordenam</span>
+          <span class="subtitle" data-i18n="sessions_hint">Clique em uma sessão para abrir detalhes refinados</span>
         </div>
         <div class="session-controls">
+          <div class="session-sort-wrap">
+            <select id="session-sort-key" class="session-sort-select" aria-label="Ordenar sessões">
+              <option value="started_at" selected data-i18n="sort_started">Início</option>
+              <option value="estimated_cost_usd" data-i18n="sort_cost">Valor (USD)</option>
+              <option value="total_tokens" data-i18n="sort_tokens">Tokens</option>
+              <option value="active_wall_seconds" data-i18n="sort_wall">Tempo Ativo</option>
+              <option value="user_turns" data-i18n="sort_turns">Turnos</option>
+              <option value="tool_calls" data-i18n="sort_tools">Tool Calls</option>
+            </select>
+            <button id="session-sort-dir" type="button" class="btn-chip" title="Inverter ordem">↓</button>
+          </div>
           <div class="metric-tabs" id="view-mode-tabs">
             <button type="button" class="tab active" data-view="tree" data-i18n="view_tree">Hierárquica</button>
             <button type="button" class="tab" data-view="flat" data-i18n="view_flat">Lista plana</button>
@@ -242,27 +292,7 @@
           <button id="btn-collapse-all" type="button" class="btn-chip" data-i18n="btn_collapse_all">Recolher filhas</button>
         </div>
       </div>
-      <div class="table-wrap">
-        <table id="sessions-table">
-          <thead>
-            <tr>
-              <th data-i18n="col_session">Sessão</th>
-              <th data-i18n="col_origin">Origem</th>
-              <th data-i18n="col_type">Tipo / Filhas</th>
-              <th data-i18n="col_model">Modelo</th>
-              <th class="sortable num" data-sort="started_at" data-i18n="col_started">Início</th>
-              <th class="sortable num" data-sort="user_turns" data-i18n="col_turns">Turnos (U / M)</th>
-              <th class="sortable num" data-sort="tool_calls" data-i18n="col_tools">Tool Calls</th>
-              <th class="sortable num" data-sort="total_tokens" data-i18n="col_tokens">Tokens (In / Cache / Out)</th>
-              <th class="sortable num" data-sort="estimated_cost_usd" data-i18n="col_cost">Valor (USD)</th>
-              <th class="sortable num" data-sort="active_wall_seconds" data-i18n="col_active_wall">Tempo Ativo</th>
-              <th class="sortable num" data-sort="total_wall_seconds" data-i18n="col_total_wall">Tempo Total</th>
-              <th data-i18n="col_workspace">Workspace</th>
-            </tr>
-          </thead>
-          <tbody id="sessions-tbody"></tbody>
-        </table>
-      </div>
+      <div id="sessions-list" class="sessions-list"></div>
     </section>
   </main>
 
@@ -274,8 +304,6 @@
         <span data-i18n="footer_desc">Telemetria local para Antigravity, CLI &amp; SDK</span>
       </div>
       <div class="footer-meta">
-        <span>ronoaldo.com</span>
-        <span class="footer-sep">·</span>
         <span data-i18n="footer_theme">Design System: Clean &amp; Comfy / Cyber Cloud</span>
       </div>
     </div>

@@ -45,7 +45,6 @@ func ExportCSV(resp Response) ([]byte, error) {
 		"estimated_cost_usd",
 		"cache_saved_usd",
 		"active_wall_seconds",
-		"total_wall_seconds",
 		"workspaces",
 	}
 	if err := w.Write(header); err != nil {
@@ -80,7 +79,6 @@ func ExportCSV(resp Response) ([]byte, error) {
 			fmt.Sprintf("%.4f", s.EstimatedCostUSD),
 			fmt.Sprintf("%.4f", s.CacheSavedUSD),
 			fmt.Sprintf("%.2f", s.ActiveWallSeconds),
-			fmt.Sprintf("%.2f", s.TotalWallSeconds),
 			strings.Join(s.Workspaces, "|"),
 		}
 		if err := w.Write(row); err != nil {
@@ -228,11 +226,6 @@ th { background: var(--surface); color: var(--muted); font-weight: 600; font-siz
     <div class="card-value">{{fmtDur .Summary.AvgActiveWallSeconds}}</div>
     <div class="card-sub">Total: {{fmtDur .Summary.TotalActiveWallSeconds}}</div>
   </article>
-  <article class="card">
-    <div class="card-label">Tempo Total (Média)</div>
-    <div class="card-value">{{fmtDur .Summary.AvgTotalWallSeconds}}</div>
-    <div class="card-sub">Total: {{fmtDur .Summary.TotalWallSeconds}}</div>
-  </article>
 </section>
 
 <table>
@@ -248,7 +241,6 @@ th { background: var(--surface); color: var(--muted); font-weight: 600; font-siz
       <th class="num">Tokens</th>
       <th class="num">Custo (USD)</th>
       <th class="num">Tempo Ativo</th>
-      <th class="num">Tempo Total</th>
     </tr>
   </thead>
   <tbody>
@@ -264,7 +256,6 @@ th { background: var(--surface); color: var(--muted); font-weight: 600; font-siz
       <td class="num">{{if .HasTokenTelemetry}}{{fmtInt64 .TotalTokens}}{{else}}-{{end}}</td>
       <td class="num">{{if .HasTokenTelemetry}}{{fmtUSD .EstimatedCostUSD}}{{else}}-{{end}}</td>
       <td class="num">{{fmtDur .ActiveWallSeconds}}</td>
-      <td class="num">{{fmtDur .TotalWallSeconds}}</td>
     </tr>
     {{end}}
   </tbody>

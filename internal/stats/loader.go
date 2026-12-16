@@ -260,7 +260,15 @@ func Load(cfg Config) (Dataset, error) {
 	}
 	out := make([]Session, 0, len(sessions))
 	for _, s := range sessions {
+		if s.IsSubagent && s.ParentConversationID != "" {
+			if _, hasParent := sessions[s.ParentConversationID]; hasParent {
+				continue
+			}
+		}
 		s.Projects = resolver.Resolve(s.Workspaces)
+	}
+	inheritSubagentProjects(sessions)
+	for _, s := range sessions {
 		if s.Title == "" {
 			s.Title = s.ID
 		}
@@ -728,9 +736,6 @@ func parseTranscriptInto(path string, s *Session) ([]string, []tokenUsage, error
 		if s.LastModifiedAt == nil || lt.After(*s.LastModifiedAt) {
 			s.LastModifiedAt = &lt
 		}
-		if lt.After(ft) {
-			s.TotalWallSeconds = lt.Sub(ft).Seconds()
-		}
 		s.ActiveWallSeconds = activeTotal.Seconds()
 	}
 
@@ -836,7 +841,6 @@ func linkHierarchy(sessions map[string]*Session, discoveredChildren map[string][
 			TotalTokens:       cur.TotalTokens,
 			EstimatedCostUSD:  cur.EstimatedCostUSD,
 			ActiveWallSeconds: cur.ActiveWallSeconds,
-			TotalWallSeconds:  cur.TotalWallSeconds,
 		}
 		for _, child := range childrenByParentID[cur.ID] {
 			if visited[child.ID] {
@@ -853,7 +857,6 @@ func linkHierarchy(sessions map[string]*Session, discoveredChildren map[string][
 			tot.TotalTokens += sub.TotalTokens
 			tot.EstimatedCostUSD += sub.EstimatedCostUSD
 			tot.ActiveWallSeconds += sub.ActiveWallSeconds
-			tot.TotalWallSeconds += sub.TotalWallSeconds
 		}
 		return tot
 	}
@@ -865,6 +868,34 @@ func linkHierarchy(sessions map[string]*Session, discoveredChildren map[string][
 		tot := accumulate(s, make(map[string]bool))
 		s.DescendantCount = tot.DescendantCount
 		s.Subtree = &tot
+	}
+}
+
+// inheritSubagentProjects assigns each subagent session the resolved Projects of
+// its root ancestor so isolated subagent worktrees do not create separate project facets.
+func inheritSubagentProjects(sessions map[string]*Session) {
+	var resolveRootProjects func(s *Session, visited map[string]bool) []string
+	resolveRootProjects = func(s *Session, visited map[string]bool) []string {
+		if !s.IsSubagent || s.ParentConversationID == "" {
+			return s.Projects
+		}
+		if visited[s.ID] {
+			return s.Projects
+		}
+		visited[s.ID] = true
+		parent, ok := sessions[s.ParentConversationID]
+		if !ok {
+			return s.Projects
+		}
+		return resolveRootProjects(parent, visited)
+	}
+
+	for _, s := range sessions {
+		if s.IsSubagent && s.ParentConversationID != "" {
+			if _, ok := sessions[s.ParentConversationID]; ok {
+				s.Projects = slices.Clone(resolveRootProjects(s, make(map[string]bool)))
+			}
+		}
 	}
 }
 

@@ -169,11 +169,17 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 func parseFilter(r *http.Request) (stats.Filter, error) {
 	q := r.URL.Query()
 	f := stats.Filter{
-		App:          q.Get("app"),
-		Model:        q.Get("model"),
+		Apps:         q["app"],
+		Models:       q["model"],
 		Projects:     q["project"],
 		Search:       q.Get("search"),
 		OnlyWithData: q.Get("only_with_data") == "1" || q.Get("only_with_data") == "true",
+	}
+	if len(f.Apps) == 1 {
+		f.App = f.Apps[0]
+	}
+	if len(f.Models) == 1 {
+		f.Model = f.Models[0]
 	}
 
 	switch stats.SubagentMode(q.Get("subagent")) {

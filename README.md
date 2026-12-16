@@ -50,15 +50,25 @@ go run .
 | `-projects` | `""` | Optional JSON file grouping folders into named projects (e.g. renamed/moved folders). Defaults to `<user config dir>/antigravity-stats/projects.json` when it exists |
 | `-summary` | `false` | Print aggregated summary JSON (telemetry-complete sessions) and exit |
 
-### Projects (`-projects`)
+### Projects (`-projects` and `projects` CLI)
 
 Sessions are grouped by working folder. Symlinked paths are merged automatically.
-To also merge renamed or moved folders, pass a JSON file mapping a project name to its folders:
+To merge renamed/moved folders or dynamic workspaces (using `re:` Go regular expressions), pass a JSON file mapping a project name to its folders or regex patterns:
 
 ```json
 {
-  "driveway": ["/home/me/workspace/driveway", "/home/me/workspace/old-driveway-name"]
+  "driveway": ["/home/me/workspace/driveway", "/home/me/workspace/old-driveway-name"],
+  "datalab": ["re:agy_ping_.*"]
 }
+```
+
+You can manage `<user config dir>/antigravity-stats/projects.json` directly via the `projects` subcommand:
+
+```bash
+antigravity-stats projects test -regex "agy_ping_.*"
+antigravity-stats projects add -regex datalab "agy_ping_.*"
+antigravity-stats projects list
+antigravity-stats projects remove datalab "re:agy_ping_.*"
 ```
 
 ### Custom Pricing Override (`-pricing`)

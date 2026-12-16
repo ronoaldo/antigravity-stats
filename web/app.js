@@ -24,7 +24,17 @@
 
   const STORAGE_PROJECTS = 'ag_stats_projects';
   const STORAGE_PROJECTS_OPEN = 'ag_stats_projects_open';
+  const STORAGE_FILTERS_OPEN = 'ag_stats_filters_open';
   const PROJECTS_COLLAPSED = 12;
+  const MODELS_COLLAPSED = 12;
+
+  function loadFiltersPanelOpen() {
+    try {
+      return localStorage.getItem(STORAGE_FILTERS_OPEN) === 'true';
+    } catch (_) {
+      return false;
+    }
+  }
 
   function loadProjectsPanelOpen() {
     try {
@@ -57,6 +67,13 @@
     viewMode: 'tree', // 'tree' or 'flat'
     expanded: new Set(),
     facetsLoaded: false,
+    apps: new Set(),
+    models: new Set(),
+    allApps: [],
+    allModels: [],
+    modelsQuery: '',
+    modelsExpanded: false,
+    filtersPanelOpen: loadFiltersPanelOpen(),
     projects: loadSelectedProjects(),
     projectSort: 'cost',
     projectQuery: '',
@@ -71,8 +88,19 @@
   const el = {
     coverage: document.getElementById('coverage-line'),
     warnings: document.getElementById('warnings-banner'),
-    app: document.getElementById('filter-app'),
-    model: document.getElementById('filter-model'),
+    filtersSection: document.getElementById('filters-panel'),
+    filtersToggle: document.getElementById('filters-toggle'),
+    filtersExpandBtn: document.getElementById('filters-expand-btn'),
+    filtersBadges: document.getElementById('filters-badges'),
+    filtersSummary: document.getElementById('filters-summary'),
+    filtersClearInline: document.getElementById('filters-clear-inline'),
+    appsList: document.getElementById('filter-apps-list'),
+    appsClear: document.getElementById('filter-apps-clear'),
+    modelsList: document.getElementById('filter-models-list'),
+    modelsSearch: document.getElementById('filter-models-search'),
+    modelsClear: document.getElementById('filter-models-clear'),
+    modelsCount: document.getElementById('filter-models-count'),
+    modelsMore: document.getElementById('filter-models-more'),
     projectsSection: document.getElementById('projects-panel'),
     projectsToggle: document.getElementById('projects-toggle'),
     projectsExpandBtn: document.getElementById('projects-expand-btn'),
@@ -85,6 +113,7 @@
     projectsClear: document.getElementById('projects-clear'),
     projectsVisible: document.getElementById('projects-select-visible'),
     projectsMore: document.getElementById('projects-more'),
+    projectsCount: document.getElementById('projects-count'),
     btnResetFilters: document.getElementById('btn-reset-filters'),
     subagent: document.getElementById('filter-subagent'),
     from: document.getElementById('filter-from'),
@@ -99,7 +128,9 @@
     chartTooltip: document.getElementById('chart-tooltip'),
     byModelTable: document.getElementById('by-model-table'),
     sessionCount: document.getElementById('session-count'),
-    sessionsTbody: document.getElementById('sessions-tbody'),
+    sessionsList: document.getElementById('sessions-list'),
+    sessionSortKey: document.getElementById('session-sort-key'),
+    sessionSortDir: document.getElementById('session-sort-dir'),
     btnRefresh: document.getElementById('btn-refresh'),
     btnExpandAll: document.getElementById('btn-expand-all'),
     btnCollapseAll: document.getElementById('btn-collapse-all'),
@@ -147,7 +178,7 @@
       node.title = tr(node.dataset.i18nTitle);
     });
 
-    // Re-attach sort indicators cleanly on sortable column headers.
+    // Sync sort controls with current sort state.
     updateSortHeaders();
   }
 
@@ -169,19 +200,12 @@
   }
 
   function updateSortHeaders() {
-    document.querySelectorAll('#sessions-table th.sortable').forEach((th) => {
-      const existing = th.querySelector('.sort-indicator');
-      if (existing) existing.remove();
-      const active = th.dataset.sort === state.sortKey;
-      th.classList.toggle('sort-active', active);
-      if (active) {
-        const span = document.createElement('span');
-        span.className = 'sort-indicator';
-        span.setAttribute('aria-hidden', 'true');
-        span.textContent = state.sortDir === 'asc' ? '▲' : '▼';
-        th.appendChild(span);
-      }
-    });
+    if (el.sessionSortKey) {
+      el.sessionSortKey.value = state.sortKey;
+    }
+    if (el.sessionSortDir) {
+      el.sessionSortDir.textContent = state.sortDir === 'asc' ? '↑' : '↓';
+    }
   }
 
   function sessionKey(s) {
@@ -190,8 +214,8 @@
 
   function buildQueryParams() {
     const params = new URLSearchParams();
-    if (el.app.value && el.app.value !== 'all') params.set('app', el.app.value);
-    if (el.model.value && el.model.value !== 'all') params.set('model', el.model.value);
+    for (const a of state.apps) params.append('app', a);
+    for (const m of state.models) params.append('model', m);
     for (const key of state.projects) params.append('project', key);
     if (el.subagent.value && el.subagent.value !== 'all') params.set('subagent', el.subagent.value);
     if (el.from.value) params.set('from', el.from.value);
@@ -237,33 +261,75 @@
   }
 
   function populateFacets(facets) {
-    if (!facets || state.facetsLoaded) return;
-    const prevApp = el.app.value;
-    const prevModel = el.model.value;
+    if (!facets) return;
+    if (!state.facetsLoaded) {
+      state.allApps = [...(facets.apps || [])];
+      state.allModels = [...(facets.models || [])];
+      state.facetsLoaded = true;
+    }
+    renderFilterMultiLists();
+  }
 
-    el.app.innerHTML = `<option value="all" data-i18n="opt_all_f">${escapeHtml(tr('opt_all_f'))}</option>`;
-    for (const a of facets.apps || []) {
-      const opt = document.createElement('option');
-      opt.value = a;
-      opt.textContent = a;
-      el.app.appendChild(opt);
+  function renderFilterMultiLists() {
+    if (el.appsList) {
+      el.appsList.innerHTML = state.allApps
+        .map((a) => {
+          const checked = state.apps.has(a);
+          return `
+            <label class="filter-chip${checked ? ' selected' : ''}">
+              <input type="checkbox" data-filter-app="${escapeHtml(a)}" ${checked ? 'checked' : ''} />
+              <span class="filter-chip-check" aria-hidden="true">✓</span>
+              <span>${escapeHtml(a)}</span>
+            </label>`;
+        })
+        .join('');
     }
-    if ([...el.app.options].some((o) => o.value === prevApp)) {
-      el.app.value = prevApp;
-    }
-
-    el.model.innerHTML = `<option value="all" data-i18n="opt_all_m">${escapeHtml(tr('opt_all_m'))}</option>`;
-    for (const m of facets.models || []) {
-      const opt = document.createElement('option');
-      opt.value = m;
-      opt.textContent = m;
-      el.model.appendChild(opt);
-    }
-    if ([...el.model.options].some((o) => o.value === prevModel)) {
-      el.model.value = prevModel;
+    if (el.appsClear) {
+      el.appsClear.classList.toggle('hidden', state.apps.size === 0);
     }
 
-    state.facetsLoaded = true;
+    if (el.modelsCount) {
+      el.modelsCount.textContent = state.models.size > 0
+        ? tr('models_count_sel', { sel: state.models.size, n: state.allModels.length })
+        : tr('models_count_all', { n: state.allModels.length });
+    }
+
+    if (el.modelsList) {
+      const q = state.modelsQuery.trim().toLowerCase();
+      const filtered = state.allModels.filter((m) => !q || m.toLowerCase().includes(q));
+      const collapsed = !state.modelsExpanded && !q;
+      const visible = collapsed
+        ? filtered.filter((m, idx) => idx < MODELS_COLLAPSED || state.models.has(m))
+        : filtered;
+
+      if (!visible.length) {
+        el.modelsList.innerHTML = `<span class="subtitle">${escapeHtml(tr('models_no_match'))}</span>`;
+      } else {
+        el.modelsList.innerHTML = visible
+          .map((m) => {
+            const checked = state.models.has(m);
+            return `
+              <label class="filter-chip${checked ? ' selected' : ''}">
+                <input type="checkbox" data-filter-model="${escapeHtml(m)}" ${checked ? 'checked' : ''} />
+                <span class="filter-chip-check" aria-hidden="true">✓</span>
+                <span>${escapeHtml(m)}</span>
+              </label>`;
+          })
+          .join('');
+      }
+
+      if (el.modelsMore) {
+        const hiddenCount = filtered.length - visible.length;
+        const showToggle = hiddenCount > 0 || (state.modelsExpanded && filtered.length > MODELS_COLLAPSED && !q);
+        el.modelsMore.classList.toggle('hidden', !showToggle);
+        el.modelsMore.textContent = hiddenCount > 0
+          ? tr('projects_show_all', { count: hiddenCount })
+          : tr('projects_show_less');
+      }
+    }
+    if (el.modelsClear) {
+      el.modelsClear.classList.toggle('hidden', state.models.size === 0);
+    }
   }
 
   function fmtNum(v, decimals = 1) {
@@ -365,23 +431,103 @@
       .replace(/"/g, '&quot;');
   }
 
-  function hasActiveFilters() {
+  function hasPanelFilters() {
     return (
-      (el.app.value && el.app.value !== 'all') ||
-      (el.model.value && el.model.value !== 'all') ||
+      state.apps.size > 0 ||
+      state.models.size > 0 ||
       (el.subagent.value && el.subagent.value !== 'all') ||
       (el.telemetry.value && el.telemetry.value !== 'tokens') ||
       Boolean(el.from.value) ||
       Boolean(el.to.value) ||
-      Boolean(el.search.value.trim()) ||
-      state.projects.size > 0
+      Boolean(el.search.value.trim())
     );
+  }
+
+  function hasActiveFilters() {
+    return hasPanelFilters() || state.projects.size > 0;
+  }
+
+  function setFiltersPanelOpen(open) {
+    state.filtersPanelOpen = Boolean(open);
+    try {
+      localStorage.setItem(STORAGE_FILTERS_OPEN, state.filtersPanelOpen ? 'true' : 'false');
+    } catch (_) {}
+    if (el.filtersSection) {
+      el.filtersSection.classList.toggle('collapsed', !state.filtersPanelOpen);
+    }
+    if (el.filtersToggle) {
+      el.filtersToggle.setAttribute('aria-expanded', state.filtersPanelOpen ? 'true' : 'false');
+      const chev = el.filtersToggle.querySelector('.panel-chevron');
+      if (chev) chev.textContent = state.filtersPanelOpen ? '▾' : '▸';
+    }
+    if (el.filtersExpandBtn) {
+      el.filtersExpandBtn.textContent = tr(state.filtersPanelOpen ? 'filters_collapse' : 'filters_expand');
+    }
+  }
+
+  function renderFiltersHeader() {
+    setFiltersPanelOpen(state.filtersPanelOpen);
+    const items = [];
+    for (const a of state.apps) {
+      items.push({ kind: 'app', val: a, label: tr('badge_origin', { val: a }) });
+    }
+    for (const m of state.models) {
+      items.push({ kind: 'model', val: m, label: tr('badge_model', { val: m }) });
+    }
+    if (el.subagent.value && el.subagent.value !== 'all') {
+      const opt = el.subagent.options[el.subagent.selectedIndex];
+      items.push({ kind: 'subagent', val: el.subagent.value, label: tr('badge_subagent', { val: opt ? opt.textContent : el.subagent.value }) });
+    }
+    if (el.telemetry.value && el.telemetry.value !== 'tokens') {
+      const opt = el.telemetry.options[el.telemetry.selectedIndex];
+      items.push({ kind: 'telemetry', val: el.telemetry.value, label: tr('badge_telemetry', { val: opt ? opt.textContent : el.telemetry.value }) });
+    }
+    if (el.from.value) {
+      items.push({ kind: 'from', val: el.from.value, label: tr('badge_from', { val: el.from.value }) });
+    }
+    if (el.to.value) {
+      items.push({ kind: 'to', val: el.to.value, label: tr('badge_to', { val: el.to.value }) });
+    }
+    if (el.search.value.trim()) {
+      items.push({ kind: 'search', val: el.search.value.trim(), label: tr('badge_search', { val: el.search.value.trim() }) });
+    }
+
+    if (el.filtersBadges) {
+      if (!items.length) {
+        el.filtersBadges.innerHTML = `<span class="proj-badge proj-badge-all">${escapeHtml(tr('filters_default_badge'))}</span>`;
+      } else {
+        el.filtersBadges.innerHTML = items
+          .map((item) => {
+            const rmLabel = tr('filter_remove_badge', { name: item.label });
+            return `
+              <span class="proj-badge">
+                <span>${escapeHtml(item.label)}</span>
+                <button type="button" class="proj-badge-remove" data-remove-filter-kind="${escapeHtml(item.kind)}" data-remove-filter-val="${escapeHtml(item.val)}" aria-label="${escapeHtml(rmLabel)}" title="${escapeHtml(rmLabel)}">×</button>
+              </span>`;
+          })
+          .join('');
+      }
+    }
+
+    if (el.filtersClearInline) {
+      el.filtersClearInline.classList.toggle('hidden', !hasPanelFilters());
+    }
+    if (el.filtersSummary) {
+      if (items.length === 0) {
+        el.filtersSummary.textContent = tr('filters_summary_none');
+      } else if (items.length === 1) {
+        el.filtersSummary.textContent = tr('filters_summary_one');
+      } else {
+        el.filtersSummary.textContent = tr('filters_summary_many', { n: items.length });
+      }
+    }
   }
 
   function updateResetFiltersButton() {
     if (el.btnResetFilters) {
       el.btnResetFilters.classList.toggle('hidden', !hasActiveFilters());
     }
+    renderFiltersHeader();
   }
 
   function render() {
@@ -418,9 +564,9 @@
     el.btnCollapseAll.classList.toggle('hidden', !isTree);
 
     renderKPIs(sum);
+    renderModelsRanking(sum.by_model || []);
     renderTimeline(sum.timeline || []);
     renderToolsChart(sum.top_tools || []);
-    renderModelsRanking(sum.by_model || []);
     renderGroupTable(el.byModelTable, tr('grp_model'), sum.by_model || []);
     renderSessionsTable(data.sessions || []);
   }
@@ -448,9 +594,8 @@
     const modelPerUser = sum.total_user_turns > 0
       ? fmtNum(sum.total_model_turns / sum.total_user_turns, 1)
       : fmtNum(0, 1);
-    const activePct = fmtPct(sum.total_active_wall_seconds, sum.total_wall_seconds);
-    const activeRatio = sum.total_wall_seconds > 0
-      ? Math.min(100, Math.max(0, (sum.total_active_wall_seconds / sum.total_wall_seconds) * 100))
+    const avgTurnSec = sum.total_user_turns > 0
+      ? sum.total_active_wall_seconds / sum.total_user_turns
       : 0;
 
     el.kpiGrid.innerHTML = `
@@ -552,29 +697,22 @@
       <article class="kpi-card">
         <div class="kpi-head">
           <div class="kpi-label">${escapeHtml(tr('kpi_wall_time'))}</div>
-          <span class="kpi-tag kpi-pill-ok">${escapeHtml(tr('kpi_active_pct', { pct: activePct }))}</span>
+          <span class="kpi-tag kpi-pill-ok">${escapeHtml(fmtSessionCount(sum.sessions_with_transcript))}</span>
         </div>
         <div class="kpi-dual">
           <div class="kpi-dual-item">
-            <div class="kpi-dual-value">${escapeHtml(fmtDuration(sum.avg_active_wall_seconds))}</div>
-            <div class="kpi-dual-label">${escapeHtml(tr('kpi_active_avg'))}</div>
+            <div class="kpi-dual-value">${escapeHtml(fmtDuration(sum.total_active_wall_seconds))}</div>
+            <div class="kpi-dual-label">${escapeHtml(tr('kpi_runtime_total'))}</div>
           </div>
           <div class="kpi-dual-item">
-            <div class="kpi-dual-value">${escapeHtml(fmtDuration(sum.avg_total_wall_seconds))}</div>
-            <div class="kpi-dual-label">${escapeHtml(tr('kpi_total_avg'))}</div>
+            <div class="kpi-dual-value">${escapeHtml(fmtDuration(sum.avg_active_wall_seconds))}</div>
+            <div class="kpi-dual-label">${escapeHtml(tr('kpi_runtime_avg_session'))}</div>
           </div>
-        </div>
-        <div class="kpi-ratio-track" aria-hidden="true">
-          <div class="kpi-ratio-fill" style="width:${activeRatio.toFixed(1)}%"></div>
         </div>
         <div class="kv-list">
           <div class="kv-row">
-            <span class="kv-key">${escapeHtml(tr('kpi_active_acc'))}</span>
-            <span class="kv-val">${escapeHtml(fmtDuration(sum.total_active_wall_seconds))}</span>
-          </div>
-          <div class="kv-row">
-            <span class="kv-key">${escapeHtml(tr('kpi_total_acc'))}</span>
-            <span class="kv-val">${escapeHtml(fmtDuration(sum.total_wall_seconds))}</span>
+            <span class="kv-key">${escapeHtml(tr('kpi_runtime_avg_turn'))}</span>
+            <span class="kv-val">${escapeHtml(fmtDuration(avgTurnSec))}</span>
           </div>
           <div class="kv-row">
             <span class="kv-key">${escapeHtml(tr('kpi_measured_sessions'))}</span>
@@ -591,6 +729,35 @@
     return fmtInt(val);
   }
 
+  function bucketTimeline(buckets, maxBars) {
+    if (buckets.length <= maxBars) {
+      return buckets.map((b) => ({ ...b, rangeLabel: b.date }));
+    }
+    const binSize = Math.ceil(buckets.length / maxBars);
+    const out = [];
+    for (let i = 0; i < buckets.length; i += binSize) {
+      const chunk = buckets.slice(i, i + binSize);
+      const first = chunk[0];
+      const last = chunk[chunk.length - 1];
+      const agg = {
+        date: first.date,
+        rangeLabel: first.date === last.date ? first.date : `${first.date} → ${last.date}`,
+        sessions: 0,
+        total_tokens: 0,
+        estimated_cost_usd: 0,
+        active_wall_seconds: 0,
+      };
+      for (const b of chunk) {
+        agg.sessions += Number(b.sessions || 0);
+        agg.total_tokens += Number(b.total_tokens || 0);
+        agg.estimated_cost_usd += Number(b.estimated_cost_usd || 0);
+        agg.active_wall_seconds += Number(b.active_wall_seconds || 0);
+      }
+      out.push(agg);
+    }
+    return out;
+  }
+
   function renderTimeline(buckets) {
     if (!buckets.length) {
       el.timelineStats.innerHTML = '';
@@ -599,35 +766,42 @@
       return;
     }
 
-    const slice = buckets.slice(-30);
     const metric = state.timelineMetric;
-    const values = slice.map((b) => Number(b[metric] || 0));
-    const maxVal = Math.max(...values, metric === 'estimated_cost_usd' ? 0.0001 : 1);
-    const totalVal = values.reduce((a, b) => a + b, 0);
-    const avgVal = totalVal / slice.length;
+    const dailyValues = buckets.map((b) => Number(b[metric] || 0));
+    const totalVal = dailyValues.reduce((a, b) => a + b, 0);
+    const avgVal = totalVal / buckets.length;
     let peakIdx = 0;
-    for (let i = 1; i < values.length; i++) {
-      if (values[i] > values[peakIdx]) peakIdx = i;
+    for (let i = 1; i < dailyValues.length; i++) {
+      if (dailyValues[i] > dailyValues[peakIdx]) peakIdx = i;
     }
 
     el.timelineStats.classList.remove('hidden');
     el.timelineStats.innerHTML = `
       <span class="chart-stat-item">${escapeHtml(tr('timeline_total', { val: '' }))}<strong>${escapeHtml(formatTimelineVal(metric, totalVal))}</strong></span>
       <span class="chart-stat-item">${escapeHtml(tr('timeline_avg', { val: '' }))}<strong>${escapeHtml(formatTimelineVal(metric, avgVal))}</strong></span>
-      <span class="chart-stat-item">${escapeHtml(tr('timeline_peak', { val: formatTimelineVal(metric, values[peakIdx]), date: slice[peakIdx].date.slice(5) }))}</span>
-      <span class="chart-stat-item">${escapeHtml(fmtDayCount(slice.length))}</span>
+      <span class="chart-stat-item">${escapeHtml(tr('timeline_peak', { val: formatTimelineVal(metric, dailyValues[peakIdx]), date: buckets[peakIdx].date.slice(5) }))}</span>
+      <span class="chart-stat-item">${escapeHtml(fmtDayCount(buckets.length))}</span>
     `;
 
-    const w = 640;
-    const h = 210;
-    const padL = 52;
-    const padR = 14;
+    const series = bucketTimeline(buckets, 180);
+    const values = series.map((b) => Number(b[metric] || 0));
+    const maxVal = Math.max(...values, metric === 'estimated_cost_usd' ? 0.0001 : 1);
+
+    // Ensure #timeline-chart has an SVG placeholder so flex-grow resolves its full height before measuring.
+    if (!el.timelineChart.querySelector('svg')) {
+      el.timelineChart.innerHTML = '<svg class="chart-svg" aria-hidden="true"></svg>';
+    }
+    const w = Math.max(480, Math.round(el.timelineChart.clientWidth || 920));
+    const h = Math.max(260, Math.round(el.timelineChart.clientHeight || 290));
+    const padL = 66;
+    const padR = 20;
     const padT = 22;
-    const padB = 30;
+    const padB = 64;
     const plotW = w - padL - padR;
     const plotH = h - padT - padB;
-    const step = plotW / slice.length;
-    const barW = Math.max(6, Math.min(34, step * 0.65));
+    const step = plotW / series.length;
+    const barW = Math.max(1.5, Math.min(34, step * 0.7));
+    const barRx = barW >= 4 ? 4 : 1;
 
     const gridLines = [0, 0.5, 1].map((frac) => {
       const gy = padT + plotH * (1 - frac);
@@ -639,7 +813,7 @@
         <text x="${padL - 6}" y="${(gy + 3.5).toFixed(1)}" text-anchor="end" class="chart-label">${escapeHtml(tickLabel)}</text>`;
     }).join('');
 
-    const bars = slice
+    const bars = series
       .map((b, i) => {
         const val = Number(b[metric] || 0);
         const bh = Math.max(val > 0 ? 3 : 0, (val / maxVal) * plotH);
@@ -647,21 +821,29 @@
         const y = padT + plotH - bh;
         const label = formatTimelineVal(metric, val);
         const tip = tr('timeline_tooltip', {
-          date: b.date,
+          date: b.rangeLabel,
           val: label,
           sessions: fmtSessionCount(b.sessions),
           cost: fmtUSD(b.estimated_cost_usd || 0),
         });
-        const showLabel = i === 0 || i === slice.length - 1 || slice.length <= 10 || i % Math.ceil(slice.length / 6) === 0;
+        const maxLabels = w >= 720 ? 12 : 6;
+        const labelStep = Math.ceil(series.length / maxLabels);
+        const showLabel =
+          i === 0 ||
+          i === series.length - 1 ||
+          series.length <= 12 ||
+          (i % labelStep === 0 && series.length - 1 - i >= Math.max(2, Math.ceil(labelStep * 0.5)));
+        const lx = x + barW / 2;
+        const ly = padT + plotH + 10;
         const dateTag = showLabel
-          ? `<text x="${(x + barW / 2).toFixed(1)}" y="${h - 8}" text-anchor="middle" class="chart-label">${b.date.slice(5)}</text>`
+          ? `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" transform="rotate(-45 ${lx.toFixed(1)} ${ly.toFixed(1)})" text-anchor="end" class="chart-label">${escapeHtml(b.date)}</text>`
           : '';
-        const valTag = slice.length <= 10 && val > 0
+        const valTag = series.length <= 10 && val > 0
           ? `<text x="${(x + barW / 2).toFixed(1)}" y="${Math.max(12, y - 5).toFixed(1)}" text-anchor="middle" class="chart-bar-val">${escapeHtml(label)}</text>`
           : '';
         return `
           <g class="chart-bar-hit" data-tooltip="${escapeHtml(tip)}">
-            <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="4" class="chart-bar"></rect>
+            <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="${barRx}" class="chart-bar"></rect>
             ${valTag}
             ${dateTag}
           </g>`;
@@ -674,6 +856,14 @@
         ${bars}
       </svg>`;
   }
+
+  let timelineResizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(timelineResizeTimer);
+    timelineResizeTimer = setTimeout(() => {
+      if (state.data) renderTimeline(state.data.summary.timeline || []);
+    }, 150);
+  });
 
   function projectLabel(p) {
     return p.key === 'none' ? tr('proj_none') : p.label;
@@ -705,7 +895,7 @@
     }
     if (el.projectsToggle) {
       el.projectsToggle.setAttribute('aria-expanded', state.projectsPanelOpen ? 'true' : 'false');
-      const chev = el.projectsToggle.querySelector('.projects-chevron');
+      const chev = el.projectsToggle.querySelector('.panel-chevron');
       if (chev) chev.textContent = state.projectsPanelOpen ? '▾' : '▸';
     }
     if (el.projectsExpandBtn) {
@@ -748,6 +938,12 @@
       ? sorted.filter((p, idx) => idx < PROJECTS_COLLAPSED || state.projects.has(p.key))
       : sorted;
 
+    if (el.projectsCount) {
+      el.projectsCount.textContent = state.projects.size > 0
+        ? tr('models_count_sel', { sel: state.projects.size, n: items.length })
+        : tr('models_count_all', { n: items.length });
+    }
+
     if (!items.length) {
       el.projectsList.innerHTML = `<div class="empty-state">${escapeHtml(tr('empty_projects'))}</div>`;
     } else if (!visible.length) {
@@ -761,6 +957,7 @@
           return `
             <label class="project-card${checked ? ' selected' : ''}" title="${escapeHtml(tip)}">
               <input type="checkbox" class="project-check" data-project="${escapeHtml(p.key)}" ${checked ? 'checked' : ''} />
+              <span class="filter-chip-check" aria-hidden="true">✓</span>
               <span class="project-main">
                 <span class="project-name">${escapeHtml(projectLabel(p))}${p.aliased ? ` <span class="badge">${escapeHtml(tr('proj_alias_badge'))}</span>` : ''}</span>
                 <span class="project-path">${escapeHtml('\u200E' + (p.key === 'none' ? tr('proj_none_hint') : p.path || p.key))}</span>
@@ -937,7 +1134,6 @@
             <th class="num">${escapeHtml(tr('grp_avg_tokens'))}</th>
             <th class="num">${escapeHtml(tr('grp_cost'))}</th>
             <th class="num">${escapeHtml(tr('grp_active_wall'))}</th>
-            <th class="num">${escapeHtml(tr('grp_total_wall'))}</th>
           </tr>
         </thead>
         <tbody>
@@ -952,7 +1148,6 @@
                 <td class="num">${r.sessions_with_tokens > 0 ? fmtInt(r.avg_tokens) : '-'}</td>
                 <td class="num cost-val">${r.sessions_with_tokens > 0 ? fmtUSD(r.total_cost_usd) : '-'}</td>
                 <td class="num">${fmtDuration(r.avg_active_wall_seconds)}</td>
-                <td class="num">${fmtDuration(r.avg_total_wall_seconds)}</td>
               </tr>`
             )
             .join('')}
@@ -1057,11 +1252,13 @@
       typeHtml = `<span class="badge">${escapeHtml(tr('badge_principal'))}</span>`;
     }
 
-    let toggleHtml = '';
+    let subagentsBtnHtml = '';
     if (state.viewMode === 'tree' && hasVisibleKids) {
-      toggleHtml = `<button type="button" class="tree-toggle" data-toggle="${escapeHtml(key)}" aria-label="${escapeHtml(isExpanded ? tr('action_collapse') : tr('action_expand'))}">${isExpanded ? '▼' : '▶'}</button>`;
-    } else if (depth > 0) {
-      toggleHtml = '<span class="tree-branch" aria-hidden="true">↳</span>';
+      const nKids = row.visibleChildren.length;
+      const btnText = isExpanded
+        ? tr('hide_subagents')
+        : tr(nKids === 1 ? 'show_subagents_one' : 'show_subagents_many', { n: nKids });
+      subagentsBtnHtml = `<button type="button" class="btn-chip btn-chip-xs session-subagents-btn${isExpanded ? ' active' : ''}" data-toggle="${escapeHtml(key)}" aria-expanded="${isExpanded ? 'true' : 'false'}">${isExpanded ? '▼' : '▶'} ${escapeHtml(btnText)}</button>`;
     }
 
     const userTurns = useRollup ? s.subtree.user_turns : s.user_turns;
@@ -1073,78 +1270,79 @@
     const outTok = useRollup ? s.subtree.output_tokens : s.output_tokens;
     const costUSD = useRollup ? s.subtree.estimated_cost_usd : s.estimated_cost_usd;
     const activeWall = useRollup ? s.subtree.active_wall_seconds : s.active_wall_seconds;
-    const totalWall = useRollup ? s.subtree.total_wall_seconds : s.total_wall_seconds;
-
-    const turnsCell = s.has_transcript
-      ? `${userTurns} / ${modelTurns}` + (useRollup ? `<div class="sub-note">${escapeHtml(tr('parent_note', { val: `${s.user_turns}/${s.model_turns}` }))}</div>` : '')
-      : `<span class="mono" title="${escapeHtml(tr('no_log_title'))}">${escapeHtml(tr('no_log_label', { n: s.step_count }))}</span>`;
-
-    const toolsCell = s.has_transcript
-      ? `${fmtInt(toolCalls)}` + (useRollup && toolCalls !== s.tool_calls ? `<div class="sub-note">${escapeHtml(tr('parent_note', { val: fmtInt(s.tool_calls) }))}</div>` : '')
-      : '-';
 
     const hasAnyTokens = s.has_token_telemetry || (useRollup && totalTokens > 0);
-    const tokensCell = hasAnyTokens
-      ? `<strong>${fmtInt(totalTokens)}</strong><div class="mono">${fmtInt(inTok)} / ${fmtInt(cacheTok)} / ${fmtInt(outTok)}</div>` +
-        (useRollup && totalTokens !== s.total_tokens ? `<div class="sub-note">${escapeHtml(tr('parent_note', { val: fmtInt(s.total_tokens) }))}</div>` : '')
-      : `<span class="mono">${escapeHtml(tr('no_telemetry'))}</span>`;
+    const tokTitle = hasAnyTokens
+      ? `${fmtInt(totalTokens)} (${fmtInt(inTok)} / ${fmtInt(cacheTok)} / ${fmtInt(outTok)})`
+      : tr('no_telemetry');
+    const tokensMetric = hasAnyTokens
+      ? `<div class="session-metric-val" title="${escapeHtml(tokTitle)}">${escapeHtml(fmtCompact(totalTokens))}</div>
+         <div class="session-tok-bar">${renderTokenBar(inTok, cacheTok, outTok)}</div>` +
+        (useRollup && totalTokens !== s.total_tokens ? `<div class="session-metric-sub">${escapeHtml(tr('parent_note', { val: fmtCompact(s.total_tokens) }))}</div>` : '')
+      : `<div class="session-metric-val mono">${escapeHtml(tr('no_telemetry'))}</div>`;
 
-    const costCell = hasAnyTokens
-      ? `<span class="cost-val">${escapeHtml(fmtUSD(costUSD))}</span>` +
-        (useRollup && Math.abs(costUSD - s.estimated_cost_usd) > 0.0001 ? `<div class="sub-note">${escapeHtml(tr('parent_note', { val: fmtUSD(s.estimated_cost_usd) }))}</div>` : '')
-      : '-';
+    const costMetric = hasAnyTokens
+      ? `<div class="session-metric-val cost-val">${escapeHtml(fmtUSD(costUSD))}</div>` +
+        (useRollup && Math.abs(costUSD - s.estimated_cost_usd) > 0.0001 ? `<div class="session-metric-sub">${escapeHtml(tr('parent_note', { val: fmtUSD(s.estimated_cost_usd) }))}</div>` : '')
+      : `<div class="session-metric-val">-</div>`;
 
-    const activeCell = s.has_transcript
-      ? fmtDuration(activeWall) + (useRollup && activeWall !== s.active_wall_seconds ? `<div class="sub-note">${escapeHtml(tr('parent_note', { val: fmtDuration(s.active_wall_seconds) }))}</div>` : '')
-      : '-';
+    const activeMetric = s.has_transcript
+      ? `<div class="session-metric-val">${escapeHtml(fmtDuration(activeWall))}</div>` +
+        (useRollup && activeWall !== s.active_wall_seconds ? `<div class="session-metric-sub">${escapeHtml(tr('parent_note', { val: fmtDuration(s.active_wall_seconds) }))}</div>` : '')
+      : `<div class="session-metric-val">-</div>`;
 
-    const totalCell = s.has_transcript
-      ? fmtDuration(totalWall) + (useRollup && totalWall !== s.total_wall_seconds ? `<div class="sub-note">${escapeHtml(tr('parent_note', { val: fmtDuration(s.total_wall_seconds) }))}</div>` : '')
-      : '-';
+    const activityMetric = s.has_transcript
+      ? `<div class="session-metric-val">${userTurns}/${modelTurns} ${escapeHtml(tr('session_turns_short'))}</div>
+         <div class="session-metric-sub">${fmtInt(toolCalls)} ${escapeHtml(tr('session_tools_short'))}</div>` +
+        (useRollup && (toolCalls !== s.tool_calls || modelTurns !== s.model_turns)
+          ? `<div class="session-metric-sub">${escapeHtml(tr('parent_note', { val: `${s.user_turns}/${s.model_turns} · ${fmtInt(s.tool_calls)}` }))}</div>`
+          : '')
+      : `<div class="session-metric-val mono" title="${escapeHtml(tr('no_log_title'))}">${escapeHtml(tr('no_log_label', { n: s.step_count }))}</div>`;
 
-    const ws = (s.workspaces || []).join(', ') || '-';
+    const ws = (s.workspaces || []).join(', ') || '';
     const started = s.started_at || s.last_modified_at;
-    const rowClasses = [
-      'session-row-clickable',
-      depth > 0 ? `row-child tree-depth-${depth}` : '',
+    const cardClasses = [
+      'session-card',
+      depth > 0 ? `session-card-child session-card-depth-${depth}` : '',
     ]
       .filter(Boolean)
       .join(' ');
 
     const hasTitle = Boolean(s.title && s.title !== s.id);
     const titleLabel = hasTitle ? s.title : shortUUID(s.id);
-    const subIdHtml = hasTitle ? `<div class="mono" title="${escapeHtml(s.id)}">${escapeHtml(shortUUID(s.id))}</div>` : '';
     const modelName = s.primary_model || (s.models && s.models.join(', ')) || '-';
 
     return `
-      <tr class="${rowClasses}" data-open-id="${escapeHtml(s.id)}" data-open-app="${escapeHtml(s.app)}">
-        <td class="title-cell">
-          <div class="tree-row-wrap">
-            ${toggleHtml}
-            <div>
-              <button type="button" class="session-link" data-open-id="${escapeHtml(s.id)}" data-open-app="${escapeHtml(s.app)}" title="${escapeHtml(s.id)}">${escapeHtml(titleLabel)}</button>
-              ${subIdHtml}
-            </div>
+      <article class="${cardClasses}" data-open-id="${escapeHtml(s.id)}" data-open-app="${escapeHtml(s.app)}">
+        <div class="session-card-main">
+          <div class="session-card-head">
+            <button type="button" class="session-card-title" data-open-id="${escapeHtml(s.id)}" data-open-app="${escapeHtml(s.app)}" title="${escapeHtml(s.title || s.id)}">${escapeHtml(titleLabel)}</button>
+            <span class="badge ${appBadge}">${escapeHtml(s.app)}</span>
+            ${typeHtml}
           </div>
-        </td>
-        <td><span class="badge ${appBadge}">${escapeHtml(s.app)}</span></td>
-        <td>${typeHtml}</td>
-        <td class="model-cell" title="${escapeHtml(modelName)}">${escapeHtml(modelName)}</td>
-        <td class="num">${escapeHtml(fmtDate(started))}</td>
-        <td class="num">${turnsCell}</td>
-        <td class="num">${toolsCell}</td>
-        <td class="num">${tokensCell}</td>
-        <td class="num">${costCell}</td>
-        <td class="num">${activeCell}</td>
-        <td class="num">${totalCell}</td>
-        <td class="workspace-cell mono">${escapeHtml(ws)}</td>
-      </tr>`;
+          <div class="session-card-meta">
+            <span>${escapeHtml(modelName)}</span>
+            <span>·</span>
+            <span>${escapeHtml(fmtDate(started))}</span>
+            ${ws ? `<span>·</span><span class="session-card-ws" title="${escapeHtml(ws)}">${escapeHtml(ws)}</span>` : ''}
+            <span>·</span>
+            <span class="mono" title="${escapeHtml(s.id)}">${escapeHtml(shortUUID(s.id))}</span>
+            ${subagentsBtnHtml}
+          </div>
+        </div>
+        <div class="session-card-metrics">
+          <div class="session-metric">${tokensMetric}</div>
+          <div class="session-metric">${activityMetric}</div>
+          <div class="session-metric">${activeMetric}</div>
+          <div class="session-metric">${costMetric}</div>
+        </div>
+      </article>`;
   }
 
   function renderSessionsTable(sessions) {
     el.sessionCount.textContent = String(sessions.length);
     if (!sessions.length) {
-      el.sessionsTbody.innerHTML = `<tr><td colspan="12" class="empty-state">${escapeHtml(tr('empty_sessions_table'))}</td></tr>`;
+      el.sessionsList.innerHTML = `<div class="empty-state">${escapeHtml(tr('empty_sessions_table'))}</div>`;
       return;
     }
 
@@ -1160,7 +1358,7 @@
       rows = sorted.map((s) => ({ session: s, depth: 0, visibleChildren: [] }));
     }
 
-    el.sessionsTbody.innerHTML = rows.map(renderSessionRow).join('');
+    el.sessionsList.innerHTML = rows.map(renderSessionRow).join('');
   }
 
   async function openSessionDetail(app, id) {
@@ -1245,7 +1443,6 @@
       const diffTot = sub.total_tokens - s.total_tokens;
       const diffCost = Math.max(0, sub.estimated_cost_usd - s.estimated_cost_usd);
       const diffActive = Math.max(0, sub.active_wall_seconds - s.active_wall_seconds);
-      const diffTotalWall = Math.max(0, sub.total_wall_seconds - s.total_wall_seconds);
 
       sections.push(`
         <section class="modal-section">
@@ -1261,7 +1458,6 @@
                   <th class="num">${escapeHtml(tr('modal_total_tokens'))}</th>
                   <th class="num">${escapeHtml(tr('col_cost'))}</th>
                   <th class="num">${escapeHtml(tr('col_active_wall'))}</th>
-                  <th class="num">${escapeHtml(tr('col_total_wall'))}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1273,7 +1469,6 @@
                   <td class="num">${fmtInt(s.total_tokens)}</td>
                   <td class="num cost-val">${fmtUSD(s.estimated_cost_usd)}</td>
                   <td class="num">${fmtDuration(s.active_wall_seconds)}</td>
-                  <td class="num">${fmtDuration(s.total_wall_seconds)}</td>
                 </tr>
                 <tr>
                   <td><strong>${escapeHtml(tr('modal_subagents_n', { n: s.descendant_count }))}</strong></td>
@@ -1283,7 +1478,6 @@
                   <td class="num">${fmtInt(diffTot)}</td>
                   <td class="num cost-val">${fmtUSD(diffCost)}</td>
                   <td class="num">${fmtDuration(diffActive)}</td>
-                  <td class="num">${fmtDuration(diffTotalWall)}</td>
                 </tr>
                 <tr>
                   <td><strong>${escapeHtml(tr('modal_tree_total'))}</strong></td>
@@ -1293,7 +1487,6 @@
                   <td class="num"><strong>${fmtInt(sub.total_tokens)}</strong></td>
                   <td class="num cost-val"><strong>${fmtUSD(sub.estimated_cost_usd)}</strong></td>
                   <td class="num"><strong>${fmtDuration(sub.active_wall_seconds)}</strong></td>
-                  <td class="num"><strong>${fmtDuration(sub.total_wall_seconds)}</strong></td>
                 </tr>
               </tbody>
             </table>
@@ -1322,9 +1515,8 @@
               <div class="kpi-sub">In ${fmtInt(s.input_tokens)} · Cache ${fmtInt(s.cache_read_tokens)} · Out ${fmtInt(s.output_tokens)}</div>
             </article>
             <article class="kpi-card">
-              <div class="kpi-label">${escapeHtml(tr('modal_wall_both'))}</div>
+              <div class="kpi-label">${escapeHtml(tr('col_active_wall'))}</div>
               <div class="kpi-value">${fmtDuration(s.active_wall_seconds)}</div>
-              <div class="kpi-sub">${escapeHtml(tr('modal_wall_total_sub', { dur: fmtDuration(s.total_wall_seconds) }))}</div>
             </article>
           </div>
         </section>`);
@@ -1346,7 +1538,6 @@
                   <th class="num">${escapeHtml(tr('modal_col_tokens_short'))}</th>
                   <th class="num">${escapeHtml(tr('col_cost'))}</th>
                   <th class="num">${escapeHtml(tr('col_active_wall'))}</th>
-                  <th class="num">${escapeHtml(tr('col_total_wall'))}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1365,7 +1556,6 @@
                       <td class="num">${c.has_token_telemetry ? fmtInt(c.total_tokens) : '-'}</td>
                       <td class="num cost-val">${c.has_token_telemetry ? fmtUSD(c.estimated_cost_usd) : '-'}</td>
                       <td class="num">${c.has_transcript ? fmtDuration(c.active_wall_seconds) : '-'}</td>
-                      <td class="num">${c.has_transcript ? fmtDuration(c.total_wall_seconds) : '-'}</td>
                     </tr>`
                   )
                   .join('')}
@@ -1435,12 +1625,136 @@
     el.modalBody.innerHTML = sections.join('');
   }
 
-  for (const input of [el.app, el.model, el.subagent, el.from, el.to, el.telemetry]) {
+  for (const input of [el.subagent, el.from, el.to, el.telemetry]) {
     input.addEventListener('change', () => {
       if (input === el.from || input === el.to) {
         document.querySelectorAll('.btn-chip[data-days]').forEach((b) => b.classList.remove('active'));
       }
       fetchStats();
+    });
+  }
+
+  function resetPanelFilters() {
+    state.apps.clear();
+    state.models.clear();
+    state.modelsQuery = '';
+    if (el.modelsSearch) el.modelsSearch.value = '';
+    el.subagent.value = 'all';
+    el.telemetry.value = 'tokens';
+    el.from.value = '';
+    el.to.value = '';
+    el.search.value = '';
+    document.querySelectorAll('.btn-chip[data-days]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.days === 'all');
+    });
+    renderFilterMultiLists();
+  }
+
+  if (el.filtersToggle) {
+    el.filtersToggle.addEventListener('click', () => setFiltersPanelOpen(!state.filtersPanelOpen));
+  }
+  if (el.filtersExpandBtn) {
+    el.filtersExpandBtn.addEventListener('click', () => setFiltersPanelOpen(!state.filtersPanelOpen));
+  }
+  if (el.filtersClearInline) {
+    el.filtersClearInline.addEventListener('click', () => {
+      resetPanelFilters();
+      fetchStats();
+    });
+  }
+  if (el.filtersBadges) {
+    el.filtersBadges.addEventListener('click', (ev) => {
+      const rmBtn = ev.target.closest('[data-remove-filter-kind]');
+      if (rmBtn) {
+        ev.stopPropagation();
+        const kind = rmBtn.dataset.removeFilterKind;
+        const val = rmBtn.dataset.removeFilterVal;
+        switch (kind) {
+          case 'app':
+            state.apps.delete(val);
+            renderFilterMultiLists();
+            break;
+          case 'model':
+            state.models.delete(val);
+            renderFilterMultiLists();
+            break;
+          case 'subagent':
+            el.subagent.value = 'all';
+            break;
+          case 'telemetry':
+            el.telemetry.value = 'tokens';
+            break;
+          case 'from':
+            el.from.value = '';
+            document.querySelectorAll('.btn-chip[data-days]').forEach((b) => b.classList.remove('active'));
+            break;
+          case 'to':
+            el.to.value = '';
+            document.querySelectorAll('.btn-chip[data-days]').forEach((b) => b.classList.remove('active'));
+            break;
+          case 'search':
+            el.search.value = '';
+            break;
+        }
+        fetchStats();
+        return;
+      }
+      if (!state.filtersPanelOpen) {
+        setFiltersPanelOpen(true);
+      }
+    });
+  }
+
+  if (el.appsList) {
+    el.appsList.addEventListener('change', (ev) => {
+      const cb = ev.target.closest('[data-filter-app]');
+      if (!cb) return;
+      const val = cb.dataset.filterApp;
+      if (cb.checked) state.apps.add(val);
+      else state.apps.delete(val);
+      renderFilterMultiLists();
+      fetchStats();
+    });
+  }
+  if (el.appsClear) {
+    el.appsClear.addEventListener('click', () => {
+      state.apps.clear();
+      renderFilterMultiLists();
+      fetchStats();
+    });
+  }
+  if (el.modelsList) {
+    el.modelsList.addEventListener('change', (ev) => {
+      const cb = ev.target.closest('[data-filter-model]');
+      if (!cb) return;
+      const val = cb.dataset.filterModel;
+      if (cb.checked) state.models.add(val);
+      else state.models.delete(val);
+      renderFilterMultiLists();
+      fetchStats();
+    });
+  }
+  if (el.modelsClear) {
+    el.modelsClear.addEventListener('click', () => {
+      state.models.clear();
+      renderFilterMultiLists();
+      fetchStats();
+    });
+  }
+  if (el.modelsSearch) {
+    let modelsSearchTimer = null;
+    el.modelsSearch.addEventListener('input', () => {
+      clearTimeout(modelsSearchTimer);
+      modelsSearchTimer = setTimeout(() => {
+        state.modelsQuery = el.modelsSearch.value;
+        renderFilterMultiLists();
+      }, 120);
+    });
+  }
+  if (el.modelsMore) {
+    el.modelsMore.addEventListener('click', () => {
+      state.modelsExpanded = !state.modelsExpanded;
+      renderFilterMultiLists();
     });
   }
 
@@ -1470,16 +1784,7 @@
 
   if (el.btnResetFilters) {
     el.btnResetFilters.addEventListener('click', () => {
-      el.app.value = 'all';
-      el.model.value = 'all';
-      el.subagent.value = 'all';
-      el.telemetry.value = 'tokens';
-      el.from.value = '';
-      el.to.value = '';
-      el.search.value = '';
-      document.querySelectorAll('.btn-chip[data-days]').forEach((b) => {
-        b.classList.toggle('active', b.dataset.days === 'all');
-      });
+      resetPanelFilters();
       state.projects.clear();
       saveSelectedProjects();
       fetchStats();
@@ -1636,7 +1941,7 @@
     if (state.data) renderSessionsTable(state.data.sessions || []);
   });
 
-  el.sessionsTbody.addEventListener('click', (ev) => {
+  el.sessionsList.addEventListener('click', (ev) => {
     const toggleBtn = ev.target.closest('[data-toggle]');
     if (toggleBtn) {
       const key = toggleBtn.dataset.toggle;
@@ -1667,19 +1972,20 @@
     if (ev.target === el.modal) el.modal.close();
   });
 
-  document.querySelectorAll('#sessions-table th.sortable').forEach((th) => {
-    th.addEventListener('click', () => {
-      const key = th.dataset.sort;
-      if (state.sortKey === key) {
-        state.sortDir = state.sortDir === 'desc' ? 'asc' : 'desc';
-      } else {
-        state.sortKey = key;
-        state.sortDir = 'desc';
-      }
+  if (el.sessionSortKey) {
+    el.sessionSortKey.addEventListener('change', () => {
+      state.sortKey = el.sessionSortKey.value;
       updateSortHeaders();
       if (state.data) renderSessionsTable(state.data.sessions || []);
     });
-  });
+  }
+  if (el.sessionSortDir) {
+    el.sessionSortDir.addEventListener('click', () => {
+      state.sortDir = state.sortDir === 'desc' ? 'asc' : 'desc';
+      updateSortHeaders();
+      if (state.data) renderSessionsTable(state.data.sessions || []);
+    });
+  }
 
   el.btnRefresh.addEventListener('click', refreshFromDisk);
 

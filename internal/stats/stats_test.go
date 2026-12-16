@@ -64,10 +64,6 @@ func TestLoadTestdataE2E(t *testing.T) {
 	if math.Abs(cli.ActiveWallSeconds-30) > 0.001 {
 		t.Errorf("expected ActiveWallSeconds=30, got %v", cli.ActiveWallSeconds)
 	}
-	// Total: 10:00:00 -> 10:10:20 => 620s
-	if math.Abs(cli.TotalWallSeconds-620) > 0.001 {
-		t.Errorf("expected TotalWallSeconds=620, got %v", cli.TotalWallSeconds)
-	}
 
 	app := byID["sess-app-1"]
 	if app.App != "antigravity" || !app.HasTranscript {
@@ -231,7 +227,6 @@ func TestExports(t *testing.T) {
 				ToolCalls:         5,
 				TotalTokens:       1500,
 				ActiveWallSeconds: 45,
-				TotalWallSeconds:  60,
 				ToolBreakdown:     map[string]int{"read_file": 5},
 			},
 		},
@@ -678,5 +673,191 @@ func TestSDKSessionClassificationAndDir(t *testing.T) {
 	agOnly := stats.BuildResponse(ds, stats.Filter{App: "antigravity", TelemetryMode: stats.TelemetryTokens})
 	if agOnly.Summary.TotalSessions != 1 || agOnly.Sessions[0].ID != ideID {
 		t.Fatalf("expected only IDE session in antigravity filter, got %+v", agOnly.Sessions)
+	}
+}
+
+func TestSubagentInheritsParentProjects(t *testing.T) {
+	if _, err := exec.LookPath("sqlite3"); err != nil {
+		t.Skip("sqlite3 not available in PATH")
+	}
+
+	tmp := t.TempDir()
+	agDir := filepath.Join(tmp, "antigravity")
+	if err := os.MkdirAll(agDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	writeTranscript := func(id string, tokens int64) {
+		t.Helper()
+		logsDir := filepath.Join(agDir, "brain", id, ".system_generated", "logs")
+		if err := os.MkdirAll(logsDir, 0o755); err != nil {
+			t.Fatalf("mkdir: %v", err)
+		}
+		lines := fmt.Sprintf(
+			"{\"step_index\":0,\"source\":\"USER_EXPLICIT\",\"type\":\"USER_INPUT\",\"created_at\":\"2026-12-16T09:00:00Z\",\"content\":\"hi\"}\n"+
+				"{\"step_index\":1,\"source\":\"MODEL\",\"type\":\"PLANNER_RESPONSE\",\"created_at\":\"2026-12-16T09:00:05Z\",\"model\":\"gemini-4-hydrogen-medium\",\"input_tokens\":%d,\"output_tokens\":10}\n",
+			tokens,
+		)
+		if err := os.WriteFile(filepath.Join(logsDir, "transcript.jsonl"), []byte(lines), 0o644); err != nil {
+			t.Fatalf("write transcript: %v", err)
+		}
+	}
+
+	writeTranscript("parent-1", 100)
+	writeTranscript("sub-wt", 200)
+	writeTranscript("grandchild-wt", 50)
+	writeTranscript("standalone-main", 40)
+
+	dbPath := filepath.Join(agDir, "conversation_summaries.db")
+	sql := `
+CREATE TABLE conversation_summaries (
+  conversation_id TEXT PRIMARY KEY,
+  title TEXT NOT NULL DEFAULT "",
+  step_count INTEGER NOT NULL DEFAULT 0,
+  last_modified_time DATETIME NOT NULL,
+  workspace_uris TEXT NOT NULL DEFAULT "[]",
+  source TEXT NOT NULL DEFAULT "",
+  project_id TEXT NOT NULL DEFAULT "",
+  agent_name TEXT NOT NULL DEFAULT "",
+  parent_conversation_id TEXT NOT NULL DEFAULT "",
+  nesting_depth INTEGER NOT NULL DEFAULT 0,
+  app_data_dir TEXT NOT NULL DEFAULT ""
+);
+INSERT INTO conversation_summaries VALUES ('parent-1', 'Driveway Main', 4, '2026-12-16T09:00:05Z', '["file:///w/driveway"]', '', '', '', '', 0, 'antigravity');
+INSERT INTO conversation_summaries VALUES ('sub-wt', 'Subagent Worktree', 2, '2026-12-16T09:01:05Z', '["file:///home/user/.gemini/antigravity/worktrees/sub-wt","file:///w/driveway"]', '', '', 'coder', 'parent-1', 1, 'antigravity');
+INSERT INTO conversation_summaries VALUES ('grandchild-wt', 'Grandchild Worktree', 2, '2026-12-16T09:02:05Z', '["file:///home/user/.gemini/antigravity/worktrees/grandchild-wt"]', '', '', 'reviewer', 'sub-wt', 2, 'antigravity');
+INSERT INTO conversation_summaries VALUES ('standalone-main', 'Standalone Worktree Main', 2, '2026-12-16T09:03:05Z', '["file:///home/user/worktrees/feature-wt"]', '', '', '', '', 0, 'antigravity');
+`
+	cmd := exec.Command("sqlite3", dbPath, sql)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("failed to create sqlite test db: %v (%s)", err, string(out))
+	}
+
+	ds, err := stats.Load(stats.Config{AntigravityDir: agDir})
+	if err != nil {
+		t.Fatalf("Load failed: %v", err)
+	}
+
+	byID := make(map[string]stats.Session, len(ds.Sessions))
+	for _, s := range ds.Sessions {
+		byID[s.ID] = s
+	}
+
+	for _, id := range []string{"sub-wt", "grandchild-wt"} {
+		s := byID[id]
+		if len(s.Projects) != 1 || s.Projects[0] != "/w/driveway" {
+			t.Errorf("expected %s to inherit [/w/driveway], got %v", id, s.Projects)
+		}
+		if len(s.Workspaces) == 0 {
+			t.Errorf("expected %s to preserve raw Workspaces for inspection", id)
+		}
+	}
+
+	resp := stats.BuildResponse(ds, stats.Filter{})
+	facetsByKey := make(map[string]stats.ProjectFacet, len(resp.Facets.Projects))
+	for _, f := range resp.Facets.Projects {
+		facetsByKey[f.Key] = f
+	}
+	if len(facetsByKey) != 2 {
+		t.Fatalf("expected exactly 2 project facets (driveway and feature-wt), got %+v", resp.Facets.Projects)
+	}
+	dw, ok := facetsByKey["/w/driveway"]
+	if !ok {
+		t.Fatalf("missing /w/driveway facet: %+v", resp.Facets.Projects)
+	}
+	// parent (110) + sub-wt (210) + grandchild-wt (60) = 380 tokens across 3 sessions.
+	if dw.Sessions != 3 || dw.TotalTokens != 380 {
+		t.Errorf("expected /w/driveway sessions=3 tokens=380, got sessions=%d tokens=%d", dw.Sessions, dw.TotalTokens)
+	}
+	if wt, ok := facetsByKey["/home/user/worktrees/feature-wt"]; !ok || wt.Sessions != 1 || wt.TotalTokens != 50 {
+		t.Errorf("expected standalone main worktree preserved with 1 session / 50 tokens, got %+v", wt)
+	}
+}
+
+func TestProjectResolverRegexAndConfigHelpers(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "nested", "projects.json")
+
+	cfg, err := stats.LoadProjectsConfig(cfgPath)
+	if err != nil {
+		t.Fatalf("LoadProjectsConfig missing file: %v", err)
+	}
+	if len(cfg) != 0 {
+		t.Fatalf("expected empty config, got %+v", cfg)
+	}
+
+	added, err := stats.AddProjectPatterns(cfg, "datalab", []string{"agy_ping_.*", "re:datalab_setup_\\d+"}, true)
+	if err != nil {
+		t.Fatalf("AddProjectPatterns failed: %v", err)
+	}
+	if len(added) != 2 || added[0] != "re:agy_ping_.*" || added[1] != "re:datalab_setup_\\d+" {
+		t.Fatalf("unexpected added patterns: %v", added)
+	}
+	// Duplicate add should be ignored cleanly.
+	dupAdded, err := stats.AddProjectPatterns(cfg, "datalab", []string{"agy_ping_.*"}, true)
+	if err != nil {
+		t.Fatalf("duplicate AddProjectPatterns failed: %v", err)
+	}
+	if len(dupAdded) != 0 {
+		t.Fatalf("expected 0 newly added on duplicate, got %v", dupAdded)
+	}
+
+	if err := stats.SaveProjectsConfig(cfgPath, cfg); err != nil {
+		t.Fatalf("SaveProjectsConfig failed: %v", err)
+	}
+
+	r, err := stats.NewProjectResolver(cfgPath)
+	if err != nil {
+		t.Fatalf("NewProjectResolver failed: %v", err)
+	}
+	got := r.Resolve([]string{"/tmp/agy_ping_1234", "/tmp/agy_ping_5678", "/home/u/datalab_setup_42", "/home/u/other"})
+	if len(got) != 2 || got[0] != "datalab" || got[1] != "/home/u/other" {
+		t.Errorf("expected [datalab /home/u/other], got %v", got)
+	}
+
+	sessions := []stats.Session{
+		{ID: "1", Workspaces: []string{"/tmp/agy_ping_1234"}, TotalTokens: 100},
+		{ID: "2", Workspaces: []string{"/tmp/agy_ping_5678"}, TotalTokens: 250},
+		{ID: "3", Workspaces: []string{"/home/u/other"}, TotalTokens: 999},
+	}
+	matches, err := stats.MatchWorkspaces(sessions, []string{"agy_ping_.*"}, true)
+	if err != nil {
+		t.Fatalf("MatchWorkspaces failed: %v", err)
+	}
+	if len(matches) != 2 {
+		t.Fatalf("expected 2 matched workspaces, got %+v", matches)
+	}
+
+	// Invalid regex should return a clear error.
+	if _, err := stats.AddProjectPatterns(cfg, "bad", []string{"[unclosed"}, true); err == nil {
+		t.Errorf("expected error for invalid regex")
+	}
+
+	removed, deleted, err := stats.RemoveProjectPatterns(cfg, "datalab", []string{"re:agy_ping_.*"})
+	if err != nil || removed != 1 || deleted {
+		t.Fatalf("unexpected remove result: removed=%d deleted=%v err=%v", removed, deleted, err)
+	}
+	removed, deleted, err = stats.RemoveProjectPatterns(cfg, "datalab", nil)
+	if err != nil || removed != 1 || !deleted {
+		t.Fatalf("unexpected full project remove: removed=%d deleted=%v err=%v", removed, deleted, err)
+	}
+}
+
+func TestFilterMultiAppsAndModels(t *testing.T) {
+	sessions := []stats.Session{
+		{ID: "1", App: "antigravity", Models: []string{"gemini-4-hydrogen-high"}, TotalTokens: 100},
+		{ID: "2", App: "antigravity-cli", Models: []string{"gemini-4-neon-medium"}, TotalTokens: 200},
+		{ID: "3", App: "antigravity-sdk", Models: nil, TotalTokens: 300},
+		{ID: "4", App: "antigravity", Models: []string{"gemini-3"}, TotalTokens: 400},
+	}
+
+	gotApps := stats.FilterSessions(sessions, stats.Filter{Apps: []string{"antigravity-cli", "antigravity-sdk"}})
+	if len(gotApps) != 2 || gotApps[0].ID != "2" || gotApps[1].ID != "3" {
+		t.Fatalf("expected sessions 2 and 3 for multi-app filter, got %+v", gotApps)
+	}
+
+	gotModels := stats.FilterSessions(sessions, stats.Filter{Models: []string{"gemini-4-neon-medium", "unknown"}})
+	if len(gotModels) != 2 || gotModels[0].ID != "2" || gotModels[1].ID != "3" {
+		t.Fatalf("expected sessions 2 and 3 for multi-model filter, got %+v", gotModels)
 	}
 }

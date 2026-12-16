@@ -68,7 +68,6 @@ type Session struct {
 	EstimatedCostUSD     float64        `json:"estimated_cost_usd"`
 	CacheSavedUSD        float64        `json:"cache_saved_usd"`
 	ActiveWallSeconds    float64        `json:"active_wall_seconds"`
-	TotalWallSeconds     float64        `json:"total_wall_seconds"`
 	ParseErrors          int            `json:"parse_errors"`
 	TranscriptPath       string         `json:"transcript_path,omitempty"`
 	// Usage lists per-event token/cost records so date filters and the daily
@@ -91,7 +90,9 @@ type UsageEvent struct {
 // Filter defines query parameters for narrowing down sessions.
 type Filter struct {
 	App           string        `json:"app"`            // "", "all", "antigravity", "antigravity-cli", "antigravity-sdk"
+	Apps          []string      `json:"apps,omitempty"` // multi-select origins
 	Model         string        `json:"model"`          // "", "all", or exact model name
+	Models        []string      `json:"models,omitempty"`
 	From          *time.Time    `json:"from"`           // inclusive start date
 	To            *time.Time    `json:"to"`             // inclusive end date
 	SubagentMode  SubagentMode  `json:"subagent_mode"`  // "all", "exclude", "only"
@@ -130,8 +131,6 @@ type Summary struct {
 	TotalCacheSavedUSD     float64        `json:"total_cache_saved_usd"`
 	TotalActiveWallSeconds float64        `json:"total_active_wall_seconds"`
 	AvgActiveWallSeconds   float64        `json:"avg_active_wall_seconds"`
-	TotalWallSeconds       float64        `json:"total_wall_seconds"`
-	AvgTotalWallSeconds    float64        `json:"avg_total_wall_seconds"`
 	ByApp                  []GroupMetrics `json:"by_app"`
 	ByModel                []GroupMetrics `json:"by_model"`
 	TopTools               []ToolCount    `json:"top_tools"`
@@ -155,7 +154,6 @@ type GroupMetrics struct {
 	AvgCostUSD             float64 `json:"avg_cost_usd"`
 	TotalActiveWallSeconds float64 `json:"total_active_wall_seconds"`
 	AvgActiveWallSeconds   float64 `json:"avg_active_wall_seconds"`
-	AvgTotalWallSeconds    float64 `json:"avg_total_wall_seconds"`
 }
 
 // ToolCount pairs a tool name with its invocation count.
@@ -195,7 +193,6 @@ type SubtreeTotals struct {
 	TotalTokens       int64   `json:"total_tokens"`
 	EstimatedCostUSD  float64 `json:"estimated_cost_usd"`
 	ActiveWallSeconds float64 `json:"active_wall_seconds"`
-	TotalWallSeconds  float64 `json:"total_wall_seconds"`
 }
 
 // TurnDetail captures refined per-turn metrics for a single session inspection.
